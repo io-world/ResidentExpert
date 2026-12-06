@@ -123,8 +123,12 @@ a group.
 user, set a password under **Credentials**, then open their **Groups** tab and click **Join
 group**. New users start in Readers automatically.
 
-Their passwords were generated for this project and are in `keycloak/realm.json`, under each
-user's `credentials`. They are test accounts for this local realm only.
+Their passwords are in `keycloak/realm.json`, under each user's `credentials`.
+
+> **Warning: these are public test logins.** The passwords are in this repository, so anyone
+> can read them. They exist only so the alpha can be tried on your own machine, where Keycloak
+> is reachable from that machine alone. Never run this realm on a server other people can reach
+> without first replacing every test user and password. See `keycloak/README.md`.
 
 ## If sign-in fails
 
