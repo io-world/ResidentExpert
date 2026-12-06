@@ -29,7 +29,17 @@ export function HomePage() {
     action: "Browse the wiki",
   });
   if (me.can_propose)
-    lines.push({ text: "Know something the team should?", to: "/propose", action: "Propose a source" });
+    lines.push({
+      text: "Proposals are made from your AI client. Track yours here.",
+      to: "/mine",
+      action: "See my proposals",
+    });
+  lines.push({
+    text: "New here? Connect your AI client and learn the skills.",
+    to: "/setup",
+    action: "Open setup",
+  });
+  lines.push({ text: "What is ResidentExpert?", to: "/about", action: "Read about it" });
   if (data.review_before_publishing !== undefined)
     lines.push({
       text: data.review_before_publishing

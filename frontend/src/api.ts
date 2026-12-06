@@ -3,6 +3,7 @@
 
 export type Status = "verified" | "unverified";
 export type ReviewLevel = "cautious" | "balanced" | "flexible";
+export type LintSchedule = "off" | "daily" | "weekly" | "monthly";
 
 export interface Me {
   name: string;
@@ -41,17 +42,6 @@ export interface WikiPage extends PageSummary {
   last_verified_at: string | null;
   updated: string;
   body: string;
-}
-
-export interface ProposeResult {
-  status: "waiting_for_approval" | "live_unverified" | "nothing_to_change";
-  message?: string;
-  proposal_id?: number;
-  why?: string;
-  pages?: { path: string; action: string }[];
-  rules_fired?: string[];
-  rating?: string | null;
-  rating_reason?: string | null;
 }
 
 export interface MyProposal {
@@ -107,11 +97,17 @@ export interface Settings {
   watch_words: string[];
   max_pages_touched: number;
   rubric_prompt: string;
+  quick_lint: boolean;
+  deep_lint_schedule: LintSchedule;
+  stale_after_days: number;
 }
 
 export interface SettingsView {
   settings: Settings;
+  /** What each setting starts as, so the page can mark the default choice. */
+  defaults: Settings;
   review_levels: ReviewLevel[];
+  lint_schedules: LintSchedule[];
   page_types: string[];
 }
 
@@ -121,6 +117,45 @@ export interface AuditEntry {
   actor_name: string;
   action: string;
   detail: Record<string, unknown>;
+}
+
+export interface SkillRun {
+  id: number;
+  at: string;
+  skill: "ingest" | "lint";
+  /** For lint: "quick" or "deep". Empty for ingest. */
+  mode: string;
+  started_by: string;
+  reason: string;
+  subject: string;
+  model: string;
+  ok: boolean;
+  outcome: string;
+  duration_ms: number;
+}
+
+export interface LintFinding {
+  id: number;
+  kind: string;
+  kind_label: string;
+  path: string;
+  message: string;
+  /** "code" for the fixed checks, "ai" for the ones that need judgment. */
+  source: "code" | "ai";
+  first_seen: string;
+  last_seen: string;
+  page_exists: boolean;
+}
+
+export interface LintReport {
+  findings: LintFinding[];
+  check_first: { path: string; title: string; type: string; updated: string; critical: boolean; why: string }[];
+  last_quick: SkillRun | null;
+  last_deep: SkillRun | null;
+  quick_lint: boolean;
+  deep_lint_schedule: LintSchedule;
+  ai_checks: boolean;
+  can_dismiss: boolean;
 }
 
 /** The server refused: signed out, not allowed, or the request was wrong. */
@@ -162,8 +197,6 @@ export const api = {
   home: () => request<HomeSummary>("GET", "/api/home"),
   pages: () => request<{ pages: PageSummary[]; page_types: string[] }>("GET", "/api/pages"),
   page: (path: string) => request<WikiPage>("GET", `/api/page?path=${encodeURIComponent(path)}`),
-  propose: (title: string, source_text: string) =>
-    request<ProposeResult>("POST", "/api/propose", { title, source_text }),
   myProposals: () => request<{ proposals: MyProposal[] }>("GET", "/api/proposals/mine"),
   withdraw: (id: number) => request<unknown>("POST", `/api/proposals/${id}/withdraw`),
   approvals: () => request<{ proposals: WaitingProposal[] }>("GET", "/api/approvals"),
@@ -175,4 +208,9 @@ export const api = {
   settings: () => request<SettingsView>("GET", "/api/settings"),
   saveSettings: (changes: Partial<Settings>) => request<SettingsView>("PUT", "/api/settings", changes),
   audit: () => request<{ entries: AuditEntry[] }>("GET", "/api/audit"),
+  lint: () => request<LintReport>("GET", "/api/lint"),
+  runLint: () => request<LintReport>("POST", "/api/lint/run"),
+  dismissFinding: (id: number, reason: string) =>
+    request<LintReport>("POST", `/api/lint/${id}/dismiss`, { reason }),
+  runs: () => request<{ runs: SkillRun[]; lint_built: boolean }>("GET", "/api/runs"),
 };

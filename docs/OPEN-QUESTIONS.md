@@ -30,6 +30,7 @@ Ordered by how soon they matter.
 |---|---|
 | **Does adding a custom skill need a second admin's approval?** | The research suggested yes: it costs little and matches the two-person principle. |
 | **Is there a company-level admin who can add custom skills for every BU?** | Only relevant once there is more than one BU. |
+| **Should the server limit how fast one person can publish, verify, reject, or change settings?** | Parked on 2026-12-05 for later. Raised by the Code Mode research (section 3 of `RESEARCH-NOTES.md`): an AI client can now run a script that calls our tools many times from one approval. Role checks and the audit trail still hold. The idea on the table: a per-minute pacing limit per person (around 10 a minute for publish, reject, and verify; tighter for settings), not a daily cap, because a daily cap would block teams that verify in weekly or monthly batches. Also record which app each action came from (web app or AI client) and every time a limit is hit. Still to decide: the numbers, and whether it is always on or an admin setting. It would not prove a person read each change; only a confirmation step in the web app would. |
 | **A single-approver setting** for a team with only one approver. | Planned for later. That person would confirm their own changes in the changes view, recorded as "verified by author," which "verified only" would exclude by default. The audit trail would show who switched it on. |
 
 ## Not yet tested
@@ -69,8 +70,8 @@ These are accepted, not solved.
 - **Poisoned sources can't be ruled out completely.** The protections narrow the path that has
   no human in it. They don't close it.
 - **With "review before publishing" off, nothing is checked before it goes live,** including a
-  source the instruction scan flagged. Deep lint would surface it afterward, and deep lint is
-  not built yet.
+  source the instruction scan flagged. Lint flags instruction-like text on the live page afterward, but by then it
+  is live.
 - **A stolen login with direct publish** can change non-critical pages live with no second
   person.
 - **Lint only catches what contradicts something.** A wrong fact that nothing disagrees with

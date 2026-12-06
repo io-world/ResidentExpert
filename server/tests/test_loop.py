@@ -218,3 +218,32 @@ def test_indexes_are_built_by_code(wiki):
     index = wiki.repo.read_text("wiki/concepts/index.md")
     assert "Glossary" in index and "(unverified)" in index
     assert "proposed by maria" in wiki.repo.read_text("wiki/log.md")
+
+
+def test_every_ingest_run_is_written_to_the_run_log(wiki):
+    wiki.model_script.next_changes = [note()]
+    wiki.propose(MARIA, "Team meeting notes", "We met on Tuesday.")
+    runs = wiki.run_log(JON)
+    run = [r for r in runs["runs"] if r["skill"] == "ingest"][0]
+    assert run["skill"] == "ingest" and run["ok"] is True
+    assert run["started_by"] == "maria" and run["reason"] == "A proposal"
+    assert run["subject"] == "Team meeting notes"
+    assert run["outcome"] == "Drafted 1 new and 0 updated page(s)."
+    assert run["at"].endswith("Z") and run["duration_ms"] >= 0
+
+
+def test_a_failed_ingest_run_is_logged_too(wiki):
+    def broken(*args):
+        raise RuntimeError("model unavailable")
+
+    wiki.model_script.ingest = broken
+    with pytest.raises(RuntimeError):
+        wiki.propose(MARIA, "Notes", "Text.")
+    run = wiki.run_log(ADA)["runs"][0]
+    assert run["ok"] is False and "model unavailable" in run["outcome"]
+
+
+def test_run_log_needs_an_approver_or_admin(wiki):
+    for outsider in (RITA, MARIA):
+        with pytest.raises(PermissionDenied):
+            wiki.run_log(outsider)

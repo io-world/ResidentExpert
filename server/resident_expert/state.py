@@ -26,6 +26,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "critical_types": ["procedure", "decision"],
     "watch_words": [],
     "max_pages_touched": 5,
+    # Lint. Quick lint runs after each publish. Deep lint runs on this schedule:
+    # off | daily | weekly | monthly. An approver or admin can also run it by hand.
+    "quick_lint": True,
+    "deep_lint_schedule": "weekly",
+    # Deep lint flags a page not updated for this many days. 0 switches the check off.
+    "stale_after_days": 180,
     "rubric_prompt": (
         "Rate how much this change matters to the business unit. High: it changes "
         "customer-facing commitments, money, contractual terms, safety or compliance. "
@@ -72,6 +78,36 @@ CREATE TABLE IF NOT EXISTS audit (
     actor_name TEXT NOT NULL,
     action TEXT NOT NULL,
     detail TEXT NOT NULL
+);
+-- One row each time the server runs a skill by itself: ingest today, lint once it is built.
+CREATE TABLE IF NOT EXISTS skill_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    skill TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    started_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    model TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL
+);
+-- What lint found. A finding stays open until a later run no longer sees it,
+-- or an approver dismisses it.
+CREATE TABLE IF NOT EXISTS lint_findings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    page_path TEXT NOT NULL,
+    message TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    closed_at TEXT,
+    closed_by TEXT,
+    closed_reason TEXT
 );
 """
 
@@ -126,6 +162,108 @@ class State:
                 "SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
         return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]
+
+    # -- skill runs ----------------------------------------------------
+
+    def add_skill_run(self, *, skill: str, mode: str, started_by: str, reason: str, subject: str,
+                      model: str, ok: bool, outcome: str, duration_ms: int) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO skill_runs(at, skill, mode, started_by, reason, subject, model, ok, "
+                "outcome, duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (now(), skill, mode, started_by, reason, subject, model, int(ok), outcome,
+                 duration_ms),
+            )
+            self._db.commit()
+
+    def skill_runs(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM skill_runs ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [{**dict(r), "ok": bool(r["ok"])} for r in rows]
+
+    def last_skill_run(self, skill: str, mode: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM skill_runs WHERE skill=? AND mode=? ORDER BY id DESC LIMIT 1",
+                (skill, mode),
+            ).fetchone()
+        return {**dict(row), "ok": bool(row["ok"])} if row else None
+
+    # -- lint findings -------------------------------------------------
+
+    def sync_findings(self, found: list[dict[str, str]], kinds: tuple[str, ...],
+                      scope: set[str] | None) -> dict[str, int]:
+        """Record what a lint run found, and close what it no longer finds.
+
+        Only findings of the kinds this run checked, on the pages it looked at,
+        can be closed by it. A dismissed finding stays dismissed.
+        """
+        stamp = now()
+        new = fixed = 0
+        seen = {f["fingerprint"] for f in found}
+        with self._lock:
+            for finding in found:
+                row = self._db.execute(
+                    "SELECT id, status FROM lint_findings WHERE fingerprint=?",
+                    (finding["fingerprint"],),
+                ).fetchone()
+                if row is None:
+                    self._db.execute(
+                        "INSERT INTO lint_findings(fingerprint, kind, page_path, message, source, "
+                        "status, first_seen, last_seen) VALUES(?,?,?,?,?,'open',?,?)",
+                        (finding["fingerprint"], finding["kind"], finding["path"],
+                         finding["message"], finding["source"], stamp, stamp),
+                    )
+                    new += 1
+                elif row["status"] == "open":
+                    self._db.execute(
+                        "UPDATE lint_findings SET last_seen=?, message=? WHERE id=?",
+                        (stamp, finding["message"], row["id"]),
+                    )
+                elif row["status"] == "fixed":  # it came back
+                    self._db.execute(
+                        "UPDATE lint_findings SET status='open', last_seen=?, message=?, "
+                        "closed_at=NULL, closed_by=NULL, closed_reason=NULL WHERE id=?",
+                        (stamp, finding["message"], row["id"]),
+                    )
+                    new += 1
+            for row in self._db.execute(
+                    "SELECT id, fingerprint, kind, page_path FROM lint_findings WHERE status='open'"
+            ).fetchall():
+                in_scope = scope is None or row["page_path"] in scope
+                if row["kind"] in kinds and in_scope and row["fingerprint"] not in seen:
+                    self._db.execute(
+                        "UPDATE lint_findings SET status='fixed', closed_at=?, closed_by='lint', "
+                        "closed_reason='No longer found.' WHERE id=?", (stamp, row["id"]),
+                    )
+                    fixed += 1
+            still_open = self._db.execute(
+                "SELECT COUNT(*) FROM lint_findings WHERE status='open'").fetchone()[0]
+            self._db.commit()
+        return {"new": new, "fixed": fixed, "open": still_open}
+
+    def open_findings(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM lint_findings WHERE status='open' ORDER BY kind, page_path, id"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_finding(self, finding_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM lint_findings WHERE id=?", (finding_id,)).fetchone()
+        return dict(row) if row else None
+
+    def dismiss_finding(self, finding_id: int, by: str, reason: str) -> None:
+        with self._lock:
+            self._db.execute(
+                "UPDATE lint_findings SET status='dismissed', closed_at=?, closed_by=?, "
+                "closed_reason=? WHERE id=?", (now(), by, reason, finding_id),
+            )
+            self._db.commit()
 
     # -- proposals -----------------------------------------------------
 

@@ -94,9 +94,23 @@ class WikiRepo:
                 rel = os.path.relpath(os.path.join(folder, name), self.root)
                 try:
                     pages.append(self.read_page(rel))
-                except ValueError:
+                except Exception:
                     continue  # lint reports pages with a broken header
         return sorted(pages, key=lambda p: p.path)
+
+    def unreadable_pages(self) -> list[str]:
+        """Pages whose header block is missing or broken. list_pages leaves these out."""
+        broken: list[str] = []
+        for folder, _dirs, files in os.walk(os.path.join(self.root, "wiki")):
+            for name in sorted(files):
+                if not name.endswith(".md") or name in ("index.md", "log.md"):
+                    continue
+                rel = os.path.relpath(os.path.join(folder, name), self.root).replace(os.sep, "/")
+                try:
+                    self.read_page(rel)
+                except Exception:
+                    broken.append(rel)
+        return sorted(broken)
 
     def find_by_id(self, page_id: str) -> Page | None:
         for page in self.list_pages():

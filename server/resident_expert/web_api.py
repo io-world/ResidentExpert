@@ -21,7 +21,8 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .auth import ADMIN, APPROVER, Caller, PermissionDenied
-from .service import REVIEW_LEVELS, NotAllowed, WikiService
+from .service import LINT_SCHEDULES, REVIEW_LEVELS, NotAllowed, WikiService
+from .state import DEFAULT_SETTINGS
 from .web_auth import COOKIE, Session
 
 # Paths the React app must never be served for, so a typo there gives a clear 404.
@@ -58,7 +59,6 @@ class WebAPI:
             Route("/api/home", read(self.home)),
             Route("/api/pages", read(self.pages)),
             Route("/api/page", read(self.page)),
-            Route("/api/propose", write(self.propose), methods=["POST"]),
             Route("/api/proposals/mine", read(self.mine)),
             Route("/api/proposals/{proposal_id:int}/withdraw", write(self.withdraw), methods=["POST"]),
             Route("/api/approvals", read(self.approvals)),
@@ -70,6 +70,10 @@ class WebAPI:
             Route("/api/settings", read(self.settings)),
             Route("/api/settings", write(self.settings_save), methods=["PUT"]),
             Route("/api/audit", read(self.audit)),
+            Route("/api/runs", read(self.runs)),
+            Route("/api/lint", read(self.lint)),
+            Route("/api/lint/run", write(self.lint_run), methods=["POST"]),
+            Route("/api/lint/{finding_id:int}/dismiss", write(self.lint_dismiss), methods=["POST"]),
         ]
         assets = os.path.join(self.dist_dir, "assets")
         if os.path.isdir(assets):
@@ -187,18 +191,31 @@ class WebAPI:
     async def settings(self, request, caller, session) -> dict[str, Any]:
         return {
             "settings": await self._run(self.service.get_settings, caller),
+            "defaults": dict(DEFAULT_SETTINGS),
             "review_levels": list(REVIEW_LEVELS),
+            "lint_schedules": list(LINT_SCHEDULES),
             "page_types": list(self.service.repo.page_types),
         }
+
+    async def lint(self, request, caller, session) -> dict[str, Any]:
+        return await self._run(self.service.lint_report, caller)
+
+    async def lint_run(self, request, caller, session, body) -> dict[str, Any]:
+        await self._run(self.service.run_lint, caller)
+        return await self.lint(request, caller, session)
+
+    async def lint_dismiss(self, request, caller, session, body) -> dict[str, Any]:
+        await self._run(self.service.dismiss_finding, caller, request.path_params["finding_id"],
+                        str(body.get("reason", "")))
+        return await self.lint(request, caller, session)
+
+    async def runs(self, request, caller, session) -> dict[str, Any]:
+        return await self._run(self.service.run_log, caller)
 
     async def audit(self, request, caller, session) -> dict[str, Any]:
         return {"entries": await self._run(self.service.audit_trail, caller, 100)}
 
     # -- changing things -----------------------------------------------
-
-    async def propose(self, request, caller, session, body) -> dict[str, Any]:
-        return await self._run(self.service.propose, caller, str(body.get("title", "")),
-                               str(body.get("source_text", "")))
 
     async def withdraw(self, request: Request, caller, session, body) -> dict[str, Any]:
         return await self._run(self.service.withdraw, caller, request.path_params["proposal_id"])

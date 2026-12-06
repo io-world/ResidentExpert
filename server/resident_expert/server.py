@@ -7,7 +7,10 @@ AI client to restrict anything.
 
 from __future__ import annotations
 
+import logging
 import os
+import threading
+import time
 from typing import Any
 
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -19,6 +22,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from .auth import Caller, KeycloakVerifier, PermissionDenied, caller_from_claims
 from .config import Settings
 from .model import build_model
+from .ready import announce_when_ready
 from .service import NotAllowed, WikiService
 from .state import State
 from .web_api import WebAPI
@@ -172,7 +176,8 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
     def update_setting(key: str, value: Any) -> dict[str, Any]:
         """Admins: change one setting. Keys: review_before_publishing (true/false),
         review_level (cautious, balanced, flexible), critical_types, watch_words,
-        max_pages_touched, rubric_prompt."""
+        max_pages_touched, rubric_prompt, quick_lint (true/false), deep_lint_schedule
+        (off, daily, weekly, monthly), stale_after_days."""
         return run(lambda: service.update_setting(caller(), key, value))
 
     @mcp.tool()
@@ -180,7 +185,52 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
         """Approvers and admins: the most recent recorded actions."""
         return run(lambda: service.audit_trail(caller(), limit))
 
+    @mcp.tool()
+    def lint_findings() -> dict[str, Any]:
+        """Approvers and admins: what lint has found, when quick and deep lint last ran,
+        and which unverified pages to check first."""
+        return run(lambda: service.lint_report(caller()))
+
+    @mcp.tool()
+    def run_lint() -> dict[str, Any]:
+        """Approvers and admins: run deep lint across the whole wiki now. Quick lint runs
+        by itself after each publish."""
+        return run(lambda: service.run_lint(caller()))
+
+    @mcp.tool()
+    def dismiss_finding(finding_id: int, reason: str) -> dict[str, Any]:
+        """Approvers: mark a lint finding as not a problem. A reason is required."""
+        return run(lambda: service.dismiss_finding(caller(), finding_id, reason))
+
+    @mcp.tool()
+    def run_log(limit: int = 50) -> dict[str, Any]:
+        """Approvers and admins: when the server last ran ingest and lint, and what came out."""
+        return run(lambda: service.run_log(caller(), limit))
+
     return mcp
+
+
+def start_lint_timer(service: WikiService, every_seconds: float = 600.0) -> threading.Thread:
+    """Checks every few minutes whether a scheduled deep lint is due, and runs it if so.
+
+    The schedule itself is an admin setting, read fresh each time, so changing it
+    needs no restart.
+    """
+    log = logging.getLogger("resident_expert.lint")
+
+    def watch() -> None:
+        while True:
+            time.sleep(every_seconds)
+            try:
+                result = service.run_scheduled_lint()
+                if result is not None:
+                    log.info("scheduled deep lint ran: %s open finding(s)", result["open"])
+            except Exception as error:  # the run log already holds the failed run
+                log.warning("scheduled deep lint failed: %s", error)
+
+    thread = threading.Thread(target=watch, name="lint-timer", daemon=True)
+    thread.start()
+    return thread
 
 
 def build_app(settings: Settings | None = None, token_verifier: Any = None,
@@ -213,13 +263,14 @@ def build_app(settings: Settings | None = None, token_verifier: Any = None,
 
 
 def main() -> None:
-    import logging
-
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = Settings()
-    uvicorn.run(build_app(settings), host=settings.host, port=settings.port)
+    service = build_service(settings)
+    announce_when_ready(settings)
+    start_lint_timer(service)
+    uvicorn.run(build_app(settings, service=service), host=settings.host, port=settings.port)
 
 
 if __name__ == "__main__":

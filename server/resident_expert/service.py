@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import os
 import threading
-from datetime import date
+import time
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import rules
+from . import lint, rules
 from .auth import ADMIN, APPROVER, CONTRIBUTOR, READER, Caller, PermissionDenied
 from .model import Model
 from .pages import UNVERIFIED, Page, new_page_id, page_path, slugify
@@ -20,6 +21,11 @@ from .state import HELD, PUBLISHED, REJECTED, WITHDRAWN, State, now
 from .wiki_repo import WikiRepo
 
 REVIEW_LEVELS = ("cautious", "balanced", "flexible")
+# How often deep lint runs by itself. "off" leaves it to the Run now button.
+LINT_SCHEDULES = {"off": None, "daily": timedelta(days=1), "weekly": timedelta(days=7),
+                  "monthly": timedelta(days=30)}
+# The most page text sent to the model in one lint run, to keep the cost bounded.
+LINT_MODEL_PAGE_LIMIT = 60
 
 
 class NotAllowed(Exception):
@@ -114,7 +120,32 @@ class WikiService:
             lines.append(f"- id={page.id} [{page.type}] {page.title}{aliases}: {page.description}")
         return "\n".join(lines) or "(the wiki has no pages yet)"
 
-    def _ingest(self, title: str, source: str) -> list[dict[str, Any]]:
+    def _ingest(self, title: str, source: str, started_by: str = "",
+                reason: str = "") -> list[dict[str, Any]]:
+        """Run ingest and write the run to the run log, whether it worked or not."""
+        started = time.monotonic()
+        try:
+            changes = self._draft_changes(title, source)
+        except Exception as error:
+            self._log_ingest(title, started_by, reason, started, ok=False,
+                             outcome=f"Failed: {error}")
+            raise
+        made = sum(1 for c in changes if c["action"] == "create")
+        outcome = (f"Drafted {made} new and {len(changes) - made} updated page(s)."
+                   if changes else "No page changes.")
+        self._log_ingest(title, started_by, reason, started, ok=True, outcome=outcome)
+        return changes
+
+    def _log_ingest(self, title: str, started_by: str, reason: str, started: float, *,
+                    ok: bool, outcome: str) -> None:
+        self.state.add_skill_run(
+            skill="ingest", mode="", started_by=started_by, reason=reason, subject=title,
+            model=str(getattr(self.model, "label", type(self.model).__name__)),
+            ok=ok, outcome=outcome[:300],
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+
+    def _draft_changes(self, title: str, source: str) -> list[dict[str, Any]]:
         """Ask the model for page changes and turn its answer into checked changes."""
         index = self._index_for_model()
         by_id = {p.id: p for p in self.repo.list_pages()}
@@ -172,7 +203,7 @@ class WikiService:
         with self._processing:
             settings = self.state.all_settings()
             scan_hits = rules.instruction_scan(source_text)
-            changes = self._ingest(title, source_text)
+            changes = self._ingest(title, source_text, caller.name, "A proposal")
             if not changes:
                 return {"status": "nothing_to_change",
                         "message": "The source did not lead to any page changes."}
@@ -276,6 +307,14 @@ class WikiService:
             f"\"{proposal['title']}\" proposed by {proposal['proposer_name']}, {who}",
         )
         self.state.update_proposal(proposal_id, status=PUBLISHED, commit_id=commit)
+        if self.state.get_setting("quick_lint"):
+            # A lint problem must never undo or block a publish that already happened.
+            try:
+                self._lint("quick", {c["path"] for c in proposal["changes"]},
+                           started_by=(approver.name if approver else proposal["proposer_name"]),
+                           reason=f"After publishing \"{proposal['title']}\"")
+            except Exception:
+                pass  # _lint has already written the failed run to the run log
         return commit
 
     @staticmethod
@@ -344,7 +383,8 @@ class WikiService:
 
             # Up-to-date check: an approval only counts for what was reviewed.
             if self._is_stale(proposal):
-                fresh = self._ingest(proposal["title"], proposal["source_text"])
+                fresh = self._ingest(proposal["title"], proposal["source_text"], caller.name,
+                                     "Up-to-date check before publishing")
                 same = (
                     [(c["path"], c["body"]) for c in fresh]
                     == [(c["path"], c["body"]) for c in proposal["changes"]]
@@ -455,6 +495,13 @@ class WikiService:
             raise NotAllowed(f"review_level must be one of: {', '.join(REVIEW_LEVELS)}.")
         if key == "review_before_publishing" and not isinstance(value, bool):
             raise NotAllowed("review_before_publishing must be true or false.")
+        if key == "quick_lint" and not isinstance(value, bool):
+            raise NotAllowed("quick_lint must be true or false.")
+        if key == "deep_lint_schedule" and value not in LINT_SCHEDULES:
+            raise NotAllowed(f"deep_lint_schedule must be one of: {', '.join(LINT_SCHEDULES)}.")
+        if key == "stale_after_days" and not (isinstance(value, int) and not isinstance(value, bool)
+                                              and 0 <= value <= 3650):
+            raise NotAllowed("stale_after_days must be a whole number from 0 to 3650.")
         if key == "critical_types":
             unknown = set(value) - set(self.repo.page_types)
             if unknown:
@@ -464,6 +511,187 @@ class WikiService:
         self.state.audit(caller.user_id, caller.name, "setting_changed",
                          {"key": key, "from": old, "to": value})
         return {"key": key, "value": value}
+
+    def run_log(self, caller: Caller, limit: int = 100) -> dict[str, Any]:
+        """When the server ran a skill by itself: every ingest run and every lint run."""
+        if not (caller.has(APPROVER) or caller.has(ADMIN)):
+            raise PermissionDenied("The run log needs the approver or admin role.")
+        return {"runs": self.state.skill_runs(limit), "lint_built": True}
+
+    # ------------------------------------------------------------------
+    # Lint
+    # ------------------------------------------------------------------
+
+    def _lint(self, mode: str, changed: set[str] | None, started_by: str, reason: str
+              ) -> dict[str, Any]:
+        """Run lint and write the run to the run log. The caller holds the processing lock.
+
+        quick: the changed pages and the pages that link to them.
+        deep: the whole wiki, plus the wiki-wide checks.
+        """
+        started = time.monotonic()
+        used_model = callable(getattr(self.model, "lint", None))
+        label = (str(getattr(self.model, "label", "model")) if used_model
+                 else "code checks only")
+        try:
+            result = self._lint_checks(mode, changed)
+        except Exception as error:
+            self.state.add_skill_run(
+                skill="lint", mode=mode, started_by=started_by, reason=reason,
+                subject="Whole wiki" if mode == "deep" else "Changed pages", model=label,
+                ok=False, outcome=f"Failed: {error}"[:300],
+                duration_ms=int((time.monotonic() - started) * 1000))
+            raise
+        parts = [f"Looked at {result['pages_checked']} page(s)",
+                 f"{result['new']} new finding(s)", f"{result['fixed']} no longer found",
+                 f"{result['open']} open in total"]
+        if result["repairs"]:
+            parts.append(f"Repaired {len(result['repairs'])} link(s)")
+        if result["model_note"]:
+            parts.append(result["model_note"])
+        self.state.add_skill_run(
+            skill="lint", mode=mode, started_by=started_by, reason=reason,
+            subject="Whole wiki" if mode == "deep" else f"{result['pages_checked']} page(s)",
+            model=label, ok=True, outcome=(". ".join(parts) + ".")[:300],
+            duration_ms=int((time.monotonic() - started) * 1000))
+        return result
+
+    def _lint_checks(self, mode: str, changed: set[str] | None) -> dict[str, Any]:
+        pages = self.repo.list_pages()
+        files = lint.list_files(self.repo.root)
+        if mode == "deep":
+            in_scope = pages
+            scope: set[str] | None = None
+        else:
+            scope = lint.neighbours(pages, set(changed or ()))
+            in_scope = [p for p in pages if p.path in scope]
+
+        # Mechanical repair first: a link whose target moved. It changes where a link
+        # points, never what a page says, so it needs no approver.
+        repairs: list[str] = []
+        for page in in_scope:
+            new_body, fixed = lint.repair_links(page, files)
+            if fixed:
+                page.body = new_body
+                self.repo.write_page(page)
+                repairs += fixed
+        if repairs:
+            self.repo.publish("Lint: repaired links",
+                              f"Lint repaired {len(repairs)} link(s) whose target had moved")
+
+        found: list[lint.Finding] = []
+        for page in in_scope:
+            found += lint.check_page(page, pages, files, self.repo.page_types)
+        kinds: tuple[str, ...] = lint.PER_PAGE_KINDS
+        if mode == "deep":
+            for path in self.repo.unreadable_pages():
+                found.append(lint.Finding("broken_header", path,
+                                          "The header block is missing or can't be read."))
+            found += lint.check_wiki(pages, files, date.today(),
+                                     int(self.state.get_setting("stale_after_days")))
+            kinds += lint.WIKI_WIDE_KINDS
+
+        # The checks that need judgment. Only run when the model can do them.
+        model_note = ""
+        ask = getattr(self.model, "lint", None)
+        if callable(ask) and in_scope:
+            shown = in_scope[:LINT_MODEL_PAGE_LIMIT]
+            try:
+                raw = ask(self.repo.read_text("schema.md"),
+                          [{"path": p.path, "type": p.type, "title": p.title, "body": p.body}
+                           for p in shown])
+                known = {p.path for p in pages}
+                for item in raw:
+                    kind, path = str(item.get("kind", "")), str(item.get("path", ""))
+                    if kind not in lint.AI_KINDS or path not in known:
+                        continue  # the model named a kind or a page that doesn't exist
+                    other = str(item.get("other_path") or "")
+                    message = str(item.get("message", "")).strip()[:500]
+                    if other in known:
+                        message = f"{message} (Other page: {other}.)"
+                    found.append(lint.Finding(kind, path, message, other, source="ai"))
+                # A quick run sees too little to say an AI finding has gone away.
+                if mode == "deep" and len(shown) == len(in_scope):
+                    kinds += lint.AI_KINDS
+                if len(shown) < len(in_scope):
+                    model_note = f"The AI checks covered the first {len(shown)} pages only"
+            except Exception as error:
+                model_note = f"The AI checks failed ({error})"[:120]
+
+        counts = self.state.sync_findings(
+            [{"fingerprint": f.fingerprint, "kind": f.kind, "path": f.path,
+              "message": f.message, "source": f.source} for f in found],
+            kinds, scope)
+        return {"mode": mode, "pages_checked": len(in_scope), "repairs": repairs,
+                "model_note": model_note, **counts}
+
+    def run_lint(self, caller: Caller) -> dict[str, Any]:
+        """Deep lint, run by hand."""
+        if not (caller.has(APPROVER) or caller.has(ADMIN)):
+            raise PermissionDenied("Running lint needs the approver or admin role.")
+        with self._processing:
+            result = self._lint("deep", None, started_by=caller.name, reason="Run by hand")
+        self.state.audit(caller.user_id, caller.name, "lint_run",
+                         {"mode": "deep", "new": result["new"], "open": result["open"]})
+        return result
+
+    def deep_lint_due(self, at: datetime | None = None) -> bool:
+        """Is a scheduled deep lint due? True when the schedule's interval has passed."""
+        interval = LINT_SCHEDULES.get(str(self.state.get_setting("deep_lint_schedule")))
+        if interval is None:
+            return False
+        last = self.state.last_skill_run("lint", "deep")
+        if last is None:
+            return True
+        ran = datetime.strptime(last["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return (at or datetime.now(timezone.utc)) - ran >= interval
+
+    def run_scheduled_lint(self, at: datetime | None = None) -> dict[str, Any] | None:
+        """Called by the server's timer. Runs deep lint if the schedule says it is due."""
+        if not self.deep_lint_due(at):
+            return None
+        with self._processing:
+            schedule = self.state.get_setting("deep_lint_schedule")
+            return self._lint("deep", None, started_by="schedule",
+                              reason=f"The {schedule} schedule")
+
+    def lint_report(self, caller: Caller) -> dict[str, Any]:
+        """What lint has found, and which unverified pages to check first."""
+        if not (caller.has(APPROVER) or caller.has(ADMIN)):
+            raise PermissionDenied("Lint findings need the approver or admin role.")
+        pages = self.repo.list_pages()
+        unverified = {p.id for p in pages
+                      if self.state.page_status(p.id)["status"] == UNVERIFIED}
+        findings = [{"id": f["id"], "kind": f["kind"],
+                     "kind_label": lint.KINDS.get(f["kind"], f["kind"]),
+                     "path": f["page_path"], "message": f["message"], "source": f["source"],
+                     "first_seen": f["first_seen"], "last_seen": f["last_seen"],
+                     "page_exists": self.repo.exists(f["page_path"])}
+                    for f in self.state.open_findings()]
+        return {
+            "findings": findings,
+            "check_first": lint.rank_unverified(pages, unverified),
+            "last_quick": self.state.last_skill_run("lint", "quick"),
+            "last_deep": self.state.last_skill_run("lint", "deep"),
+            "quick_lint": self.state.get_setting("quick_lint"),
+            "deep_lint_schedule": self.state.get_setting("deep_lint_schedule"),
+            "ai_checks": callable(getattr(self.model, "lint", None)),
+            "can_dismiss": caller.has(APPROVER),
+        }
+
+    def dismiss_finding(self, caller: Caller, finding_id: int, reason: str) -> dict[str, Any]:
+        """An approver decides a finding is not a problem. It stays dismissed."""
+        caller.require(APPROVER)
+        if not reason.strip():
+            raise NotAllowed("Dismissing a finding needs a reason.")
+        finding = self.state.get_finding(finding_id)
+        if finding is None or finding["status"] != "open":
+            raise NotAllowed(f"Finding {finding_id} is not open.")
+        self.state.dismiss_finding(finding_id, caller.name, reason.strip())
+        self.state.audit(caller.user_id, caller.name, "lint_finding_dismissed",
+                         {"finding": finding_id, "kind": finding["kind"],
+                          "path": finding["page_path"], "reason": reason.strip()})
+        return {"finding_id": finding_id, "status": "dismissed"}
 
     def audit_trail(self, caller: Caller, limit: int = 50) -> list[dict[str, Any]]:
         if not (caller.has(APPROVER) or caller.has(ADMIN)):

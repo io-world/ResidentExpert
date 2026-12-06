@@ -34,11 +34,13 @@ Everything is in `server/resident_expert/`.
 | `auth.py` | `Caller` (who is calling and their roles), role checks, and `KeycloakVerifier` (token checks). |
 | `pages.py` | `Page`: the header block and body. Where a page of a given type is filed. |
 | `wiki_repo.py` | `WikiRepo`: reads and writes pages in the git repository, builds indexes and the log, commits. |
-| `state.py` | `State`: SQLite store for proposals, page status, settings, and the audit trail. |
+| `state.py` | `State`: SQLite store for proposals, page status, settings, the audit trail, the run log, and lint findings. |
+| `lint.py` | Lint's code checks, the repair of links whose page moved, and the ranking of unverified pages. No model calls. |
 | `rules.py` | Hard rules, the instruction scan, and which ratings each review level holds. |
 | `model.py` | The server's model: `StubModel` (no key needed) and `AnthropicModel`. Prompts live here. |
+| `ready.py` | Waits until the wiki server and Keycloak both answer, then prints "ResidentExpert is ready." with the addresses. |
 | `service.py` | `WikiService`: the governed loop. All role checks and rules are enforced here. |
-| `server.py` | The 16 MCP tools, and `build_app`, which assembles the whole application. |
+| `server.py` | The 20 MCP tools, the timer that fires scheduled deep lint, and `build_app`, which assembles the whole application. |
 | `web_api.py` | The JSON API under `/api` that the web app calls. Also serves the built web app. |
 | `web_auth.py` | Browser sign-in through Keycloak, and server-side sessions. |
 
@@ -51,7 +53,7 @@ The web app is in `frontend/`: React, Vite, TypeScript, Tailwind CSS.
 | `src/router.tsx` | A small router built on the browser's history. No routing library. |
 | `src/App.tsx` | Maps each address to a page. |
 | `src/components/` | The layout (menu, sign out) and small shared pieces. |
-| `src/pages/` | The pages, grouped: home, wiki, propose, approvals, admin, sign-in. |
+| `src/pages/` | The pages, grouped: home, wiki, about, about ABOM, setup, lint, run log, my proposals, approvals, admin, sign-in. There is no Propose page: proposing is done from an AI client. |
 | `src/index.css` | Colours, fonts, the margin rule for page status, and wiki page typography. |
 
 The Docker build compiles the web app in a Node stage and copies the result into the Python
@@ -146,6 +148,22 @@ Both paths end at the same place: `caller_from_claims` reads the roles from the 
 
 Both login clients have an audience mapper that adds `http://localhost:8000/mcp` to tokens.
 Roles: `reader`, `contributor`, `approver`, `admin`, `direct_publish`.
+
+People get roles through groups, never directly:
+
+| Group | Roles it carries |
+|---|---|
+| Readers (default for new users) | `reader` |
+| Contributors | `contributor` |
+| Approvers | `approver` |
+| Senior approvers | `approver`, `direct_publish` |
+| Admins | `admin` |
+
+Keycloak works out a person's roles from their groups and puts the roles in the token. The
+server reads only the roles, so it doesn't know or care about group names.
+
+One realm serves one BU. A second BU gets its own realm (its own signing keys, users and
+groups) and its own copy of the server pointed at that realm.
 
 Keycloak imports this file only into an empty database. After changing it, run
 `docker compose down -v` before starting again.

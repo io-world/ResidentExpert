@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type ReviewLevel, type Settings } from "../api";
+import { api, type LintSchedule, type ReviewLevel, type Settings } from "../api";
 import { useLoad } from "../auth";
 import { Button, Empty, Loading, Notice, PageTitle, when } from "../components/ui";
 
@@ -8,6 +8,16 @@ const LEVELS: Record<ReviewLevel, string> = {
   balanced: "Changes rated Medium or High wait. Low goes live as unverified.",
   flexible: "Only changes rated High wait. The rest go live as unverified.",
 };
+
+const SCHEDULES: Record<LintSchedule, string> = {
+  off: "Deep lint never runs by itself. An approver or admin can still run it from the Lint page.",
+  daily: "Once a day. Suits a busy wiki; costs the most when the AI checks are on.",
+  weekly: "Once a week.",
+  monthly: "Once a month. Suits a small or slow-moving wiki.",
+};
+
+/** Marks the choice a setting starts with. */
+const Default = () => <span className="font-normal text-muted"> (default)</span>;
 
 export function SettingsPage() {
   const { data, error } = useLoad(api.settings);
@@ -29,6 +39,7 @@ export function SettingsPage() {
     setSaved(false);
   };
   const on = form.review_before_publishing;
+  const defaults = data.defaults;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -51,22 +62,28 @@ export function SettingsPage() {
 
       <fieldset className="mb-8 border-t border-rule pt-5">
         <legend className="pr-3 text-lg font-bold">Review</legend>
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox" checked={on} className="mt-1.5 size-4 accent-brand"
-            onChange={(e) => set({ review_before_publishing: e.target.checked })}
-          />
-          <span>
-            <span className="font-bold">Review before publishing</span>
-            <span className="block text-muted">
-              {on
-                ? "Changes that matter wait for a second person."
-                : "Off: nothing waits. Every change goes live as unverified. Rules and ratings are still recorded."}
+        <p className="mb-2 font-bold">Review before publishing</p>
+        {([
+          [true, "On", "Changes that matter wait for a second person before they go live. The review level below decides which ones."],
+          [false, "Off", "Nothing waits. Every change goes live right away, marked unverified. Rules and ratings are still recorded."],
+        ] as const).map(([value, label, meaning]) => (
+          <label key={label} className="mb-2 flex items-start gap-3">
+            <input
+              type="radio" name="review" checked={on === value}
+              onChange={() => set({ review_before_publishing: value })} className="mt-1.5 size-4 accent-brand"
+            />
+            <span>
+              <span className="font-bold">
+                {label}
+                {defaults.review_before_publishing === value && <Default />}
+              </span>
+              <span className="block text-muted">{meaning}</span>
             </span>
-          </span>
-        </label>
+          </label>
+        ))}
         <div className={`mt-5 ${on ? "" : "opacity-50"}`}>
           <p className="mb-2 font-bold">Review level</p>
+          {!on && <p className="mb-2 text-muted">Only used when review before publishing is on.</p>}
           {data.review_levels.map((level) => (
             <label key={level} className="mb-2 flex items-start gap-3">
               <input
@@ -74,7 +91,10 @@ export function SettingsPage() {
                 onChange={() => set({ review_level: level })} className="mt-1.5 size-4 accent-brand"
               />
               <span>
-                <span className="font-bold capitalize">{level}</span>
+                <span className="font-bold">
+                  <span className="capitalize">{level}</span>
+                  {defaults.review_level === level && <Default />}
+                </span>
                 <span className="block text-muted">{LEVELS[level]}</span>
               </span>
             </label>
@@ -84,7 +104,8 @@ export function SettingsPage() {
 
       <fieldset className="mb-8 border-t border-rule pt-5">
         <legend className="pr-3 text-lg font-bold">Rules that always hold a change</legend>
-        <p className="mb-2 font-bold">Critical page types</p>
+        <p className="mb-1 font-bold">Critical page types</p>
+        <p className="mb-2 text-muted">A change to a page of a ticked type always waits for a second person.</p>
         <div className="mb-5 flex flex-wrap gap-x-6 gap-y-2">
           {data.page_types.map((type) => (
             <label key={type} className="flex items-center gap-2">
@@ -96,17 +117,28 @@ export function SettingsPage() {
                     : form.critical_types.filter((t) => t !== type),
                 })}
               />
-              <span className="capitalize">{type}</span>
+              <span>
+                <span className="capitalize">{type}</span>
+                {defaults.critical_types.includes(type) && <Default />}
+              </span>
             </label>
           ))}
         </div>
-        <label htmlFor="max" className="mb-1 block font-bold">Hold a change that touches more than this many pages</label>
+        <label htmlFor="max" className="mb-1 block font-bold">
+          Hold a change that touches more than this many pages
+          <span className="font-normal text-muted"> (default: {defaults.max_pages_touched})</span>
+        </label>
         <input
           id="max" type="number" min={1} max={100} value={form.max_pages_touched}
           onChange={(e) => set({ max_pages_touched: Math.max(1, Number(e.target.value) || 1) })}
           className="mb-5 w-28 rounded-md border border-rule bg-surface px-3 py-2"
         />
-        <label htmlFor="words" className="mb-1 block font-bold">Watch words</label>
+        <label htmlFor="words" className="mb-1 block font-bold">
+          Watch words
+          <span className="font-normal text-muted">
+            {" "}(default: {defaults.watch_words.length ? defaults.watch_words.join(", ") : "none"})
+          </span>
+        </label>
         <p className="mb-1 text-muted">Separate with commas. A change that adds or removes one is held.</p>
         <input
           id="words" value={words} onChange={(e) => { setWords(e.target.value); setSaved(false); }}
@@ -115,9 +147,61 @@ export function SettingsPage() {
       </fieldset>
 
       <fieldset className="mb-8 border-t border-rule pt-5">
+        <legend className="pr-3 text-lg font-bold">Lint</legend>
+        <p className="mb-2 font-bold">Quick lint</p>
+        {([
+          [true, "On", "Checks the changed pages, and the pages that link to them, right after every publish."],
+          [false, "Off", "Nothing is checked after a publish. Problems wait for the next deep lint."],
+        ] as const).map(([value, label, meaning]) => (
+          <label key={label} className="mb-2 flex items-start gap-3">
+            <input
+              type="radio" name="quick-lint" checked={form.quick_lint === value}
+              onChange={() => set({ quick_lint: value })} className="mt-1.5 size-4 accent-brand"
+            />
+            <span>
+              <span className="font-bold">
+                {label}
+                {defaults.quick_lint === value && <Default />}
+              </span>
+              <span className="block text-muted">{meaning}</span>
+            </span>
+          </label>
+        ))}
+        <p className="mb-2 mt-5 font-bold">How often deep lint runs</p>
+        {data.lint_schedules.map((schedule) => (
+          <label key={schedule} className="mb-2 flex items-start gap-3">
+            <input
+              type="radio" name="deep-lint" checked={form.deep_lint_schedule === schedule}
+              onChange={() => set({ deep_lint_schedule: schedule })} className="mt-1.5 size-4 accent-brand"
+            />
+            <span>
+              <span className="font-bold">
+                <span className="capitalize">{schedule}</span>
+                {defaults.deep_lint_schedule === schedule && <Default />}
+              </span>
+              <span className="block text-muted">{SCHEDULES[schedule]}</span>
+            </span>
+          </label>
+        ))}
+        <label htmlFor="stale" className="mb-1 mt-5 block font-bold">
+          Flag a page not updated for this many days
+          <span className="font-normal text-muted"> (default: {defaults.stale_after_days})</span>
+        </label>
+        <p className="mb-1 text-muted">Checked by deep lint. Set to 0 to switch this check off.</p>
+        <input
+          id="stale" type="number" min={0} max={3650} value={form.stale_after_days}
+          onChange={(e) => set({ stale_after_days: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+          className="w-28 rounded-md border border-rule bg-surface px-3 py-2"
+        />
+      </fieldset>
+
+      <fieldset className="mb-8 border-t border-rule pt-5">
         <legend className="pr-3 text-lg font-bold">Rubric prompt</legend>
         <label htmlFor="rubric" className="mb-1 block text-muted">
-          Tells the AI what makes a change matter to this business unit.
+          Tells the AI what makes a change matter to this business unit.{" "}
+          {form.rubric_prompt.trim() === defaults.rubric_prompt.trim()
+            ? "(This is the default wording.)"
+            : "(Changed from the default wording.)"}
         </label>
         <textarea
           id="rubric" rows={6} required value={form.rubric_prompt}

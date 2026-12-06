@@ -12,6 +12,7 @@ ABOM (the Agentic Business Operating Model) is the framework. ResidentExpert is 
 | [docs/STATUS.md](docs/STATUS.md) | What is built, what is tested, and what comes next |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision and why, including options turned down |
 | [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) | What is undecided, untested, or needed before real data |
+| [docs/SETUP.md](docs/SETUP.md) | Connect your AI client and use each skill |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code fits together |
 | [docs/ResidentExpert-Alpha-Design.md](docs/ResidentExpert-Alpha-Design.md) | The full intended design, with a glossary |
 | [docs/RESEARCH-NOTES.md](docs/RESEARCH-NOTES.md) | What the research found and what was done about it |
@@ -32,18 +33,18 @@ ABOM (the Agentic Business Operating Model) is the framework. ResidentExpert is 
 | Direct publish for senior approvers | Built and tested |
 | Page-level verified / unverified status, verify, "verified only" reads | Built and tested |
 | Audit trail | Built and tested |
-| Web app (React): sign in, propose, approval list with the changes view, verify, browse, settings, audit trail | Built; clicked through in a real browser with a stand-in for sign-in |
+| Web app (React): sign in, about, about ABOM, setup, lint, run log, my proposals, approval list with the changes view, verify, browse, settings, audit trail | Built; clicked through in a real browser with a stand-in for sign-in |
 | Docker Compose with two containers, and the Keycloak test realm | Running: both containers start and the realm imports |
 | Signing in through Keycloak, from the web pages or an AI client | **Not yet run** |
 | Real AI ingest and rating through the Anthropic API | Written, **not yet run** (needs an API key) |
 
-Not built yet: lint (quick and deep), the health dashboard, spot checks and the gate numbers, BU starter
+Not built yet: lint proposing its own fixes, the health dashboard, spot checks and the gate numbers, BU starter
 templates, extracting hard rules from the rubric prompt, rate-twice, two-stage ingest, revert,
 custom skills, and logins for built agents.
 
 ## Run it
 
-You need Docker Desktop. Claude Code is only needed for the optional last step.
+You need Docker Desktop. Claude Code (in the Claude desktop app) is needed to propose.
 
 **1. Create your local settings file**
 
@@ -65,6 +66,9 @@ docker compose up --build
 - Keycloak: http://localhost:8080 (admin console at /admin; sign in as `admin` with the
   password you set)
 
+The first start takes a minute or two while Keycloak loads. Wait for the terminal to print
+**"ResidentExpert is ready."** with the addresses. Lines from Keycloak before that are normal.
+
 Both are bound to this machine only. Nothing is reachable from the network.
 
 **3. Open the web pages**
@@ -72,14 +76,12 @@ Both are bound to this machine only. Nothing is reachable from the network.
 Go to http://localhost:8000 in your browser. It sends you to the Keycloak login page. Sign in
 as one of the test users below.
 
-**4. Try the loop**
+**4. Connect your AI client and try the loop**
 
-1. Sign in as **maria** and open **Propose**. Paste some meeting notes and submit. With the
-   stub model the change is rated Low and goes live as unverified.
-2. Sign out, sign in as **jon**, and open **Unverified**. Read the page, then click Verify.
-3. Sign in as **ada**, open **Settings**, and set the review level to Cautious.
-4. Propose again as maria. This time it waits. As jon, open the **Approval list**, look at the
-   changes beside the source, and publish or reject it.
+Proposing is done from an AI client, not the web app. Follow
+[docs/SETUP.md](docs/SETUP.md): it connects Claude Code, lists the skills, and runs the
+whole loop (maria proposes from Claude Code; jon verifies and approves in the web app; ada
+changes the review level).
 
 To switch users, use Sign out. It also signs you out of Keycloak.
 
@@ -94,42 +96,32 @@ docker compose up --build
 
 This also clears the wiki, which is fine while testing.
 
-**5. Optional: connect Claude Code**
+**5. Other ways to register the server**
 
-Claude Code reads a `.mcp.json` file in the project folder. Create it from the example:
-
-```bash
-cp mcp-config-example.json .mcp.json
-```
-
-It registers the server with the pre-registered client and callback port. It works in the Claude
-desktop app's Code tab and in the `claude` command line.
-
-- **Desktop app:** open the Code tab, start a Local session in this folder, and approve the
-  `resident-expert` server when asked.
-- **Command line:** run `claude` from this folder and approve the server when asked.
-
-To register it yourself instead, for use from any folder:
+The setup guide uses a `.mcp.json` file in the project folder. To register the server for use from
+any folder instead, with the `claude` command line:
 
 ```bash
 claude mcp add --scope user --transport http --client-id claude-code --callback-port 9876 \
   resident-expert http://localhost:8000/mcp
 ```
 
-Then run `/mcp`, choose `resident-expert`, and authenticate. A browser opens the
-Keycloak login page. Sign in as one of the test users.
-
-Ask Claude Code to call `whoami`. It should report the user and their role.
-
 ## Test users
 
-| User | Role | Can |
+| User | Group | Can |
 |---|---|---|
-| maria | contributor | Read and propose |
-| jon | approver | Also review, publish, reject and verify |
-| sam | approver with direct publish | Also publish their own non-critical changes directly |
-| rita | reader | Read only |
-| ada | admin | Change settings |
+| maria | Contributors | Read and propose |
+| jon | Approvers | Also review, publish, reject and verify |
+| sam | Senior approvers | Also publish their own non-critical changes directly |
+| rita | Readers | Read only |
+| ada | Admins | Change settings |
+
+Permissions come from groups. Each group carries a role, and people get roles only by being in
+a group.
+
+**Adding a user:** in the Keycloak admin console, pick the `residentexpert` realm, create the
+user, set a password under **Credentials**, then open their **Groups** tab and click **Join
+group**. New users start in Readers automatically.
 
 Their passwords were generated for this project and are in `keycloak/realm.json`, under each
 user's `credentials`. They are test accounts for this local realm only.
@@ -213,11 +205,13 @@ server/
     wiki_repo.py          the wiki's files in git; indexes and log built by code
     state.py              proposals, page status, settings, audit trail (SQLite)
     rules.py              hard rules and the instruction scan
+    lint.py               lint's code checks, link repair, and the "check these first" ranking
     model.py              the server's model for ingest and rating
     service.py            the governed loop
     server.py             the MCP tools, and the app that serves everything
     web_api.py            the JSON API the web app calls; serves the built web app
     web_auth.py           browser sign-in through Keycloak
+    ready.py              prints "ResidentExpert is ready." once both containers answer
   tests/                  tests of the loop, token checking, and the web API
 frontend/                 the React web app
   src/api.ts              the only module that talks to the server

@@ -61,6 +61,7 @@ def site(tmp_path):
     model = ScriptedModel()
     service = WikiService(repo, State(str(tmp_path / "s.sqlite3")), model)
     auth = FakeWebAuth()
+    auth.service = service
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<!doctype html><div id=root></div>")
@@ -78,6 +79,12 @@ class As:
     def __init__(self, client, auth, name):
         self.client, self.name = client, name
         self.headers = {"X-CSRF-Token": auth.sessions[name].csrf}
+        self.service = auth.service
+        self.caller = Caller(name, name, frozenset(PEOPLE[name]))
+
+    def propose(self, title, source_text):
+        """Proposals come in through the AI tools, not the web app, so call the service."""
+        return self.service.propose(self.caller, title, source_text)
 
     def get(self, path):
         self.client.cookies.set(COOKIE, self.name)
@@ -113,7 +120,7 @@ def test_full_loop_through_the_api(site):
     client, auth, model = site
     maria, jon, rita = (As(client, auth, n) for n in ("maria", "jon", "rita"))
     model.rating = ("Medium", "changes how the team works")
-    result = maria.post("/api/propose", {"title": "Intake steps", "source_text": "New steps."}).json()
+    result = maria.propose("Intake steps", "New steps.")
     assert result["status"] == "waiting_for_approval"
 
     waiting = jon.get("/api/approvals").json()["proposals"]
@@ -132,7 +139,7 @@ def test_full_loop_through_the_api(site):
 def test_low_change_goes_live_and_can_be_verified(site):
     client, auth, _model = site
     maria, jon = As(client, auth, "maria"), As(client, auth, "jon")
-    result = maria.post("/api/propose", {"title": "Meeting notes", "source_text": "We met."}).json()
+    result = maria.propose("Meeting notes", "We met.")
     assert result["status"] == "live_unverified"
     unverified = jon.get("/api/unverified").json()["pages"]
     assert unverified[0]["you_can_verify"] is True
@@ -144,27 +151,31 @@ def test_low_change_goes_live_and_can_be_verified(site):
 
 def test_changes_need_the_csrf_token(site):
     client, auth, _model = site
-    maria = As(client, auth, "maria")
-    response = maria.post("/api/propose", {"title": "T", "source_text": "S"}, headers={})
+    maria, jon = As(client, auth, "maria"), As(client, auth, "jon")
+    path = maria.propose("T", "S")["pages"][0]["path"]
+    response = jon.post("/api/verify", {"path": path}, headers={})
     assert response.status_code == 403 and "expired" in response.json()["reason"]
-    assert maria.get("/api/pages").json()["pages"] == []
+    assert len(jon.get("/api/unverified").json()["pages"]) == 1
 
 
 def test_roles_are_enforced(site):
     client, auth, _model = site
     rita, jon, maria = (As(client, auth, n) for n in ("rita", "jon", "maria"))
-    assert rita.post("/api/propose", {"title": "T", "source_text": "S"}).status_code == 403
+    assert rita.post("/api/propose", {"title": "T", "source_text": "S"}).status_code in (404, 405)
+    assert maria.post("/api/verify", {"path": "concept/x.md"}).status_code == 403
     assert maria.get("/api/approvals").status_code == 403
     assert jon.get("/api/settings").status_code == 403
     assert jon.put("/api/settings", {"review_level": "cautious"}).status_code == 403
     assert rita.get("/api/audit").status_code == 403
+    assert maria.get("/api/runs").status_code == 403
+    assert jon.get("/api/runs").json() == {"runs": [], "lint_built": True}
 
 
 def test_two_person_rule_through_the_api(site):
     client, auth, model = site
     jon = As(client, auth, "jon")
     model.rating = ("High", "big")
-    proposal_id = jon.post("/api/propose", {"title": "T", "source_text": "S"}).json()["proposal_id"]
+    proposal_id = jon.propose("T", "S")["proposal_id"]
     assert jon.get(f"/api/approvals/{proposal_id}").json()["is_your_own"] is True
     refused = jon.post(f"/api/approvals/{proposal_id}/publish")
     assert refused.status_code == 403 and "Two-person rule" in refused.json()["reason"]
@@ -178,6 +189,9 @@ def test_admin_can_change_settings(site):
     assert saved["settings"]["review_level"] == "flexible"
     assert saved["settings"]["review_before_publishing"] is False
     assert saved["settings"]["watch_words"] == ["refund", "SLA"]
+    # The defaults stay available so the page can mark them.
+    assert saved["defaults"]["review_level"] == "balanced"
+    assert saved["defaults"]["review_before_publishing"] is True
     assert ada.put("/api/settings", {"review_level": "reckless"}).status_code == 403
     assert ada.put("/api/settings", {"made_up": 1}).status_code == 400
     assert [e["action"] for e in ada.get("/api/audit").json()["entries"]].count("setting_changed") == 3
@@ -187,3 +201,24 @@ def test_sign_out_returns_the_keycloak_address(site):
     client, auth, _model = site
     assert As(client, auth, "rita").post("/api/logout").json() == {
         "redirect": "http://keycloak.test/logout"}
+
+
+def test_lint_through_the_api(site):
+    client, auth, _model = site
+    maria, jon, ada = (As(client, auth, n) for n in ("maria", "jon", "ada"))
+    maria.propose("Refunds", "Text.")
+    maria.propose("Steps", "Text.")
+    assert maria.get("/api/lint").status_code == 403
+    assert maria.post("/api/lint/run").status_code == 403
+    report = ada.post("/api/lint/run").json()
+    assert [f["kind"] for f in report["findings"]] == ["orphan", "orphan"]
+    assert report["last_deep"]["started_by"] == "ada" and report["deep_lint_schedule"] == "weekly"
+    assert len(report["check_first"]) == 2
+    finding = report["findings"][0]["id"]
+    assert ada.post(f"/api/lint/{finding}/dismiss", {"reason": "Fine."}).status_code == 403
+    assert jon.post(f"/api/lint/{finding}/dismiss", {"reason": ""}).status_code == 403
+    after = jon.post(f"/api/lint/{finding}/dismiss", {"reason": "Stands alone."}).json()
+    assert len(after["findings"]) == 1
+    assert ada.put("/api/settings", {"deep_lint_schedule": "monthly", "quick_lint": False}
+                   ).json()["settings"]["deep_lint_schedule"] == "monthly"
+    assert ada.put("/api/settings", {"deep_lint_schedule": "hourly"}).status_code == 403

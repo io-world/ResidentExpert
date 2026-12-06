@@ -19,6 +19,7 @@ build that proves it. The owner is Randy Hesse.
 | What exists, what is tested, and what to do next | `docs/STATUS.md` |
 | Every decision and why, including options turned down | `docs/DECISIONS.md` |
 | What is undecided, untested, or risky | `docs/OPEN-QUESTIONS.md` |
+| How to connect an AI client and use the skills | `docs/SETUP.md` |
 | How the code fits together | `docs/ARCHITECTURE.md` |
 | The full intended design and the glossary | `docs/ResidentExpert-Alpha-Design.md` |
 | What the research found | `docs/RESEARCH-NOTES.md` |
@@ -124,10 +125,12 @@ maps each one to its engineering term and to git.
 - **Keycloak reads `realm.json` only into an empty database.**
 - **The default model is a stub.** It files each source as one page and rates everything Low.
   Real ingest needs `RE_MODEL_PROVIDER=anthropic` and a key.
-- **The project is not a git repository yet.**
+- **Lint's code checks live in `lint.py` and make no model calls.** The AI checks are asked of
+  the model in `service.py` and are optional: a model without a `lint` method runs code checks only.
+- **The web app has no Propose page.** Proposing is done from an AI client. Do not add one back.
 - **Signing in through Keycloak has not been proven end to end.** See `docs/STATUS.md`.
 
 ## Current focus
 
-Prove sign-in from the web pages, then run the loop in the browser as maria, jon, and ada. The
+Prove sign-in from the web pages and from Claude Code, then run the loop in `docs/SETUP.md` as maria, jon, and ada. The
 next steps after that are listed in `docs/STATUS.md`.

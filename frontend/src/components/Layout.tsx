@@ -7,10 +7,11 @@ import { Button } from "./ui";
 function useNav() {
   const me = useMe();
   const items: { to: string; label: string }[] = [{ to: "/wiki", label: "Wiki" }];
-  if (me.can_propose) items.push({ to: "/propose", label: "Propose" }, { to: "/mine", label: "My proposals" });
+  if (me.can_propose) items.push({ to: "/mine", label: "My proposals" });
   if (me.can_approve) items.push({ to: "/approvals", label: "Approval list" }, { to: "/unverified", label: "Unverified" });
-  if (me.can_approve || me.is_admin) items.push({ to: "/audit", label: "Audit trail" });
+  if (me.can_approve || me.is_admin) items.push({ to: "/lint", label: "Lint" }, { to: "/audit", label: "Audit trail" }, { to: "/runs", label: "Run log" });
   if (me.is_admin) items.push({ to: "/settings", label: "Settings" });
+  items.push({ to: "/setup", label: "Setup" }, { to: "/about", label: "About" }, { to: "/abom", label: "About ABOM" });
   return items;
 }
 

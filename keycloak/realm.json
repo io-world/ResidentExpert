@@ -115,6 +115,57 @@
       ]
     }
   ],
+  "groups": [
+    {
+      "name": "Readers",
+      "path": "/Readers",
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "reader"
+        ]
+      }
+    },
+    {
+      "name": "Contributors",
+      "path": "/Contributors",
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "contributor"
+        ]
+      }
+    },
+    {
+      "name": "Approvers",
+      "path": "/Approvers",
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "approver"
+        ]
+      }
+    },
+    {
+      "name": "Senior approvers",
+      "path": "/Senior approvers",
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "approver",
+          "direct_publish"
+        ]
+      }
+    },
+    {
+      "name": "Admins",
+      "path": "/Admins",
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "admin"
+        ]
+      }
+    }
+  ],
+  "defaultGroups": [
+    "/Readers"
+  ],
   "users": [
     {
       "username": "maria",
@@ -130,11 +181,9 @@
           "temporary": false
         }
       ],
-      "clientRoles": {
-        "resident-expert-wiki": [
-          "contributor"
-        ]
-      }
+      "groups": [
+        "/Contributors"
+      ]
     },
     {
       "username": "jon",
@@ -150,11 +199,9 @@
           "temporary": false
         }
       ],
-      "clientRoles": {
-        "resident-expert-wiki": [
-          "approver"
-        ]
-      }
+      "groups": [
+        "/Approvers"
+      ]
     },
     {
       "username": "sam",
@@ -170,12 +217,9 @@
           "temporary": false
         }
       ],
-      "clientRoles": {
-        "resident-expert-wiki": [
-          "approver",
-          "direct_publish"
-        ]
-      }
+      "groups": [
+        "/Senior approvers"
+      ]
     },
     {
       "username": "rita",
@@ -191,11 +235,9 @@
           "temporary": false
         }
       ],
-      "clientRoles": {
-        "resident-expert-wiki": [
-          "reader"
-        ]
-      }
+      "groups": [
+        "/Readers"
+      ]
     },
     {
       "username": "ada",
@@ -211,11 +253,9 @@
           "temporary": false
         }
       ],
-      "clientRoles": {
-        "resident-expert-wiki": [
-          "admin"
-        ]
-      }
+      "groups": [
+        "/Admins"
+      ]
     }
   ]
 }
