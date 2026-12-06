@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/atkinson-hyperlegible/700.css";
+@import "@fontsource-variable/source-serif-4";
+
+/*
+  Two voices. The sans face is the system speaking: navigation, buttons, rules, status.
+  The serif face is the team's knowledge: wiki pages, sources, and proposed changes.
+
+  Status is drawn in the margin, the way a reviewer marks a page:
+  a solid rule for verified, a dashed rule for unverified.
+*/
+@theme {
+  --font-sans: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", ui-serif, Georgia, serif;
+
+  --color-paper: #f3f5f7;
+  --color-surface: #ffffff;
+  --color-ink: #17212b;
+  --color-muted: #5b6875;
+  --color-rule: #d9dee4;
+
+  --color-brand: #0e5a5a;
+  --color-brand-deep: #0a4545;
+  --color-brand-tint: #e3f0ef;
+
+  --color-verified: #1d6f50;
+  --color-verified-tint: #e4f2eb;
+  --color-unverified: #8a5d07;
+  --color-unverified-tint: #fbf1da;
+  --color-held: #6a3d9a;
+  --color-held-tint: #efe8f7;
+  --color-refused: #b3261e;
+  --color-refused-tint: #fbe9e7;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* The margin rule that carries a page's status. */
+.margin-verified { border-left: 3px solid var(--color-verified); }
+.margin-unverified { border-left: 3px dashed var(--color-unverified); }
+
+/* Wiki page bodies and sources read like a reference book. */
+.knowledge {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  max-width: 72ch;
+}
+.knowledge h1, .knowledge h2, .knowledge h3 { font-weight: 650; line-height: 1.25; margin: 1.4em 0 0.4em; }
+.knowledge h1 { font-size: 1.5rem; }
+.knowledge h2 { font-size: 1.25rem; }
+.knowledge h3 { font-size: 1.1rem; }
+.knowledge > :first-child { margin-top: 0; }
+.knowledge p, .knowledge ul, .knowledge ol { margin: 0 0 0.9em; }
+.knowledge ul { list-style: disc; padding-left: 1.4em; }
+.knowledge ol { list-style: decimal; padding-left: 1.4em; }
+.knowledge a { color: var(--color-brand); text-decoration: underline; }
+.knowledge code { font-size: 0.9em; background: var(--color-paper); padding: 0.1em 0.3em; border-radius: 3px; }
+.knowledge pre { background: var(--color-paper); padding: 0.8em 1em; overflow-x: auto; border-radius: 4px; }
+.knowledge blockquote { border-left: 3px solid var(--color-rule); padding-left: 1em; color: var(--color-muted); }
+.knowledge table { border-collapse: collapse; }
+.knowledge th, .knowledge td { border: 1px solid var(--color-rule); padding: 0.3em 0.6em; text-align: left; }

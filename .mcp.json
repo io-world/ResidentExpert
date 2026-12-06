@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "resident-expert": {
+      "type": "http",
+      "url": "http://localhost:8000/mcp",
+      "oauth": {
+        "clientId": "claude-code",
+        "callbackPort": 9876
+      }
+    }
+  }
+}

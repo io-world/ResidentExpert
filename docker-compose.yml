@@ -1,0 +1,42 @@
+# ResidentExpert alpha: two containers, private to this machine.
+# Both ports are bound to 127.0.0.1, so nothing is reachable from the network.
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # The address a browser uses, so tokens carry a stable issuer.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Keycloak's built-in database. Fine for the alpha; production needs Postgres.
+      - keycloak-data:/opt/keycloak/data
+      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+
+  wiki:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      RE_PUBLIC_URL: http://localhost:8000
+      RE_RESOURCE_URL: http://localhost:8000/mcp
+      RE_ISSUER_URL: http://localhost:8080/realms/residentexpert
+      RE_JWKS_URL: http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs
+      RE_MODEL_PROVIDER: ${RE_MODEL_PROVIDER:-stub}
+      RE_MODEL_NAME: ${RE_MODEL_NAME:-claude-sonnet-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - wiki-data:/data
+    depends_on:
+      - keycloak
+
+volumes:
+  keycloak-data:
+  wiki-data:

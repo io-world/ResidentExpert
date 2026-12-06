@@ -1,0 +1,213 @@
+# Decisions
+
+Every decision made for ResidentExpert so far, with the reason, and the options that were
+turned down. All of these were made on 2026-12-05. The full design they add up to is in
+[ResidentExpert-Alpha-Design.md](ResidentExpert-Alpha-Design.md). Questions still open are in
+[OPEN-QUESTIONS.md](OPEN-QUESTIONS.md).
+
+When a decision here and the design doc disagree, this file is wrong and should be fixed: the
+design doc is the source of truth for the design.
+
+## 1. What this is
+
+| Decision | Why |
+|---|---|
+| **ABOM is the framework; ResidentExpert is the proof.** | ABOM (Agentic Business Operating Model) describes how a business runs with people and agents under the same rules. ResidentExpert is the working build that shows it for one business unit (BU). |
+| **ResidentExpert is the subject matter expert brain of a BU.** | Every team has one person who knows how everything works. This is that person as a governed system. The name came from that idea. |
+| **Start with one BU.** | Multiple BUs and a company-wide main wiki are designed around but not built. |
+| **Keep the design generic.** No BU-specific logic in code. | What differs per BU lives in a BU starter template (see section 6), which is content, not code. |
+| **The "agentic" part happens in each person's own AI client.** | A person's agent reads from the brain and combines it with their other tools (for example answering email). It acts under that person's login and role. The wiki doesn't know or control what an answer is used for. |
+| **Built agents are allowed, but are not part of the core product.** | A BU can deploy an agent that runs on a schedule (a weekly slide deck, a weekly check of documentation against the wiki). Each gets its own login with the reader or contributor role only. It can never approve, verify, or publish directly. Its proposals are labeled, rate-limited, and never count as independent agreement. |
+| **The web pages do not answer questions. They are for browsing, proposing, and approving.** | If a BU's page answered questions, people would treat one BU as the whole truth. A person's own AI can connect to several BU wikis and check them against each other. |
+
+**Turned down:** naming a single flagship agent as part of the alpha; calling the alpha an
+"operating model" on its own (the research found that overclaims; the framing above replaced it).
+
+## 2. Architecture
+
+| Decision | Why |
+|---|---|
+| **No LangGraph or other agent orchestration framework.** | Not needed. The governed workflow is plain server code plus git. |
+| **The write path runs on the server's own model; the read path runs on the person's AI client.** | If many different AIs wrote to the wiki, pages would be inconsistent, duplicates would return, quality would depend on each person's tool, and a proposer's client could steer the result. Query only reads, so differences there are harmless. |
+| **The MCP server and the wiki server are the same thing.** | One container holds the tools, the web pages, ingest, rating, lint, the git repository, and the SQLite state store. |
+| **Every core skill is delivered as a tool.** | Tools are the one mechanism every connecting AI client supports. Packaged prompts and skills are not supported evenly. |
+| **The server enforces permissions on every call.** | Nothing relies on an AI client to hide or restrict anything. |
+| **One model API key for the whole company.** | The server pays for ingest, rating, and lint. No per-BU accounts. Individual AI seats are optional. |
+| **The model endpoint is configurable.** | Ingest sends source content to a model provider, so a customer must be able to choose a provider under their own terms. |
+| **Two containers for the alpha: the wiki server and Keycloak.** | Keycloak uses its built-in database, which is for development only. Production adds a third container with a real database for Keycloak. |
+| **Docker Compose for the alpha; Kubernetes later. Same images on-prem or in a customer's cloud.** | |
+| **Private mode is the default.** Reachable from this machine or an internal network only. | The compiled wiki is a concentrated copy of a BU's knowledge, so it is a high-value target. Restricted mode (adds an AI vendor's IP ranges) and Public mode are later, opt-in choices. |
+
+**Turned down:** a thin server where each person's AI client does the ingesting; three
+containers for the alpha; one container with login code built in (would lose two-factor, the
+admin console, and the path to a customer's own identity provider).
+
+## 3. Wiki structure and scale
+
+| Decision | Why |
+|---|---|
+| **Pages in git are the source of truth. Any search or graph index is derived from them and can be rebuilt.** | This lets retrieval be added or swapped later behind the same skills without changing governance. Retrieval must sit over the pages, never replace them: the gate, the unverified status, and the changes view all depend on pages. |
+| **Folders by page type, not topic.** Default types: entity, concept, procedure, decision, source. | A page's type rarely changes; topics overlap. One obvious place per page reduces misfiling and duplicates. Topics go in the page header. |
+| **One level deep.** A folder gets sub-folders only past roughly 100 to 150 pages. | |
+| **Every page has a header block.** The AI writes title, description, topics, aliases, and the body. Code writes id, status, critical, sources, last_verified, and updated. | Governance must never depend on what the AI produced. Code-owned fields are how the unverified label survives rewrites. |
+| **Indexes and the log are built by code**, never by the AI. | They can't go stale, and they are never part of a proposal, so two waiting proposals never conflict over them. |
+| **No search in the alpha.** The alpha is good for a few hundred pages. | At 20 to 30 sources the index covers everything. |
+| **Scaling order when the wiki grows:** keyword search, then meaning-based search, then graph features. | Each step only when real use shows a need. |
+| **A page's type decides whether it is critical, so misfiling is guarded.** Hard rules look at content wherever a page is filed; changing a page's type always needs a second person; lint checks that a page fits its type. | Otherwise the AI's choice of folder would decide whether a change gets the two-person check. |
+
+**Research note:** studies found folders mainly make navigation cheaper, not more accurate.
+Accuracy comes from the compiled pages, links, and indexes. See
+[RESEARCH-NOTES.md](RESEARCH-NOTES.md).
+
+**Turned down:** topic folders; a single flat folder (kept as a fallback idea); building
+search now; a full database or graph layer for the alpha.
+
+## 4. Identity and security
+
+| Decision | Why |
+|---|---|
+| **Keycloak for logins, roles, and two-factor.** | Standard OIDC, so a customer can swap in Okta or Entra later. |
+| **No experimental Keycloak features.** | Keycloak's support for client ID metadata documents and resource indicators is still experimental in 26.8. Security has to be tight even for an alpha. |
+| **Each AI client is registered in Keycloak by an admin, once.** Self-registration by apps is off. | Only approved apps can start a login. Uses stable features only. |
+| **An audience mapper ties every token to this wiki.** The server refuses tokens not issued for it. | The stable replacement for resource indicators. |
+| **Tokens are short-lived (5 minutes) and checked on every call.** | Signature, issuer, expiry, and audience. |
+| **Personal access tokens are a fallback only**, for a client that can't use a pre-registered ID. | A pasted long-lived secret is weaker than a login flow. |
+| **Two-factor login is part of the design.** | It is switched off in the test realm to make first runs easier. See [STATUS.md](STATUS.md). |
+| **Per-BU wikis limit the damage of a stolen login.** Read access is all-or-nothing per wiki. | Compiled pages blend sources, so page-level restrictions could leak restricted facts. The BU wiki is the access boundary. |
+| **Git stays inside the deployment**, not on an outside git host. | An outside host would be a second copy of all the knowledge with its own access rules. |
+| **No bulk export tool.** Read limits and read logging are planned. | |
+| **Sanitized data in the alpha**, not live company knowledge. | |
+
+**Turned down:** Keycloak's experimental flags; dynamic client registration (stable in
+Keycloak, deprecated in the MCP spec); a hosted auth service; exposing the server to the
+internet for the alpha.
+
+## 5. Roles
+
+| Role | Can do |
+|---|---|
+| Reader | Query and browse |
+| Contributor | Reader, plus propose |
+| Approver | Contributor, plus review, publish, reject, verify, answer spot checks |
+| Approver with direct publish | Approver, plus their own non-critical changes go live without waiting |
+| Admin | Settings, the rubric, critical page types, roles, built-agent logins, custom skills |
+
+| Decision | Why |
+|---|---|
+| **Two-person rule:** for a held proposal, the approver can never be the proposer. | |
+| **Nobody can verify a page whose unverified changes are their own.** | Otherwise a senior person could publish directly and then click verify, making the label meaningless. |
+| **Direct publish is a permission an admin grants to individual approvers.** | Being trusted to review others is not always the same as being trusted to publish unreviewed. |
+| **A direct-published change leaves the page unverified.** | Nobody has checked what the AI wrote. Direct publish is about speed, not skipping the second look. |
+| **Three things are always held, even for direct publish:** critical page types, an instruction scan hit, and a page type change. | These are where one person's mistake, or a stolen login, costs the most. |
+| **Every wiki needs at least two approvers.** The dashboard warns when there are fewer. The second person doesn't need direct publish. | Keeps the two-person rule honest. An admin can grant the approver role temporarily when someone is away. |
+| **The server's own account can never approve or verify.** | |
+
+**Turned down:** a topic-owner role and routing proposals to owners; counting direct publish
+as verified.
+
+## 6. The governed loop
+
+**The flow:** propose → ingest → check and rate → hold or publish → verify.
+
+| Decision | Why |
+|---|---|
+| **Six core skills, locked:** ingest, query, lint, propose, review, publish/reject. Nobody can edit them, including admins. They change only through a developer release. | A fixed core keeps "one codebase, many wikis" true. |
+| **Custom skills sit on top.** An admin can add them for their BU. They can't change a core skill and can't bypass the gate. | Notifications and sharing to other wikis are examples of custom skills, not core. |
+| **Users never see "ingest."** They propose; the server ingests behind it. | In Karpathy's pattern ingest means "goes into the wiki." Here it is split: ingest is the AI drafting, publish is the change going live. |
+| **The proposer gets feedback straight away:** which pages change, any rules that fired, the rating, and whether it is held. | The cheapest place to catch a mistake. |
+| **"Review before publishing" is the master switch.** Off means nothing is held, with no exceptions. | A switch should do what its label says. Rules, ratings, and the instruction scan still run and are recorded. |
+| **The review level is a slider that only matters when the switch is on:** Cautious (hold everything), Balanced (hold Medium and High), Flexible (hold High only). Balanced is the default. | It decides how much is verified before going live and how much after. |
+| **Starting a wiki: switch off, load the sources, run a deep lint, then switch on.** | Loading under a normal review level would bury the approvers. |
+| **Hard rules are plain code.** Critical page type, more than N pages touched, existing text removed, an existing figure changed, a page type change, a watch word. | They give the same answer every time and a source document cannot argue with them. |
+| **Hard rules are extracted once from the admin's rubric prompt when it is saved**, shown back for confirmation, then enforced by code. | One prompt for the admin, but rules that behave the same every time. (Not built yet; rules are set directly for now.) |
+| **Ratings are Low, Medium, or High, with a one-line reason.** | A 0 to 100 score is too fine a scale; nobody can tell 67 from 74. |
+| **The rater sees only the before-and-after of the pages, never the source.** | Hidden instructions in a source can't reach it. |
+| **Rate-twice is an admin toggle, off by default.** When on, the higher rating wins. | AI ratings can vary between runs; it costs tokens. |
+| **If rating fails, the change is held.** | Fail closed. |
+| **BU starter templates carry four things:** the rubric prompt, the page types, which types are critical, and the watch words. | A new BU gets a working setup in one step. The admin still confirms the hard rules. |
+| **Processing handles one change at a time**, each against the wiki as it stands. | The standard merge-queue pattern. Changes never collide. |
+| **Up-to-date check before publishing.** If a page changed after a proposal was drafted, the server redrafts it. If the result differs, it goes back to the approver marked "changed since your review." | An approval only counts for what was actually reviewed. |
+| **No long-lived git branch per proposal.** A waiting proposal is stored as its source plus its proposed changes. | Every proposal would otherwise conflict over shared files. |
+
+**Turned down:** a 0 to 100 score; a fourth "Open" review level (too much unreviewed
+information as an ongoing setting; the master switch replaced it); a separate "initial load"
+action (the switch replaced it); keeping instruction-scan holds when the switch is off;
+starting on Cautious by default; locking pages while a proposal is pending.
+
+## 7. Verified and unverified
+
+| Decision | Why |
+|---|---|
+| **Changes that aren't held go live with an unverified label.** | Get knowledge in, label it, clean up after. |
+| **Status is tracked per page, by code.** A page is unverified if any unverified change touched it, until an approver verifies the page. | Per-sentence tracking would depend on the AI preserving markup perfectly. Page-level is coarse but can be guaranteed. |
+| **Using unverified content is the user's choice.** Query returns everything labeled, with a "verified only" option. | The stricter setting suits workflows where a mistake reaches a customer. |
+| **Passing lint is not verification.** Only a person verifies. | Lint checks consistency, not truth. |
+
+## 8. Lint
+
+| Decision | Why |
+|---|---|
+| **One lint skill, two modes.** Quick lint runs on the changed pages and their neighbors after each publish. Deep lint runs on the whole wiki on a schedule. | Quick lint shortens the time a bad change is live. Deep lint catches slow problems. |
+| **Maintenance checks are part of lint**, not separate skills: stale content, contradictions, duplicates, gaps. | |
+| **Mechanical fixes apply automatically. Content fixes always need an approver.** | A content fix is a change written by the AI with no human proposer. |
+| **Deep lint manages the unverified pile.** It ranks unverified pages by use, age, and lint findings, and flags unused ones. | No separate process needed; the ranked list is the agenda for a review session. |
+
+Lint is designed but not built yet.
+
+## 9. Poisoned sources
+
+A source can carry hidden instructions aimed at the AI. Five protections, four always on:
+
+1. Hard rules are code.
+2. The rater never sees the source.
+3. An instruction scan flags hidden text and phrases addressed to an AI.
+4. The approver sees the source beside the changes view.
+5. Two-stage ingest (extract facts, then write pages from the facts only). **An admin setting,
+   off by default**, because it roughly doubles ingest cost.
+
+No known defense stops every case. This is recorded as an open risk, not a solved problem.
+
+## 10. Measuring and optional features
+
+| Decision | Why |
+|---|---|
+| **Four numbers on the health dashboard:** missed, over-gated, noisy rules, waiting time. | The admin needs a way to tell whether the gate is set right. They come free from records already kept. |
+| **Preview a prompt edit** against recent proposals before saving. | |
+| **Spot checks are an admin setting, off by default.** A weekly random sample of changes that went live without a second person, reviewed blind by someone other than the proposer. | The only check on a wrong fact that nothing contradicts. |
+| **The knowledge map is admin-only, optional, and off by default. No per-person view.** | Uneven contribution is expected and set by role. Some jurisdictions (Germany, for example) regulate any tool that could monitor staff. |
+
+All four are designed but not built yet.
+
+## 11. Naming
+
+**Business terms everywhere a user can see them, with the engineering term noted once for the
+builders.** One name per thing. The full glossary, including how each term maps to git, is
+section 15 of the design doc.
+
+| Use | Not |
+|---|---|
+| Propose | Submit |
+| Processing | Merge queue |
+| Approval list | Pending queue, review queue |
+| Changes view | Diff |
+| Up-to-date check | Freshness check |
+| Review before publishing | Hold on / hold off |
+| Review level | Slider, gate setting |
+| Held, holding tank | (kept: the user's own term) |
+| Share (BU to main wiki, later) | Promote |
+
+## 12. Build choices
+
+These were made while building, not in the design discussion.
+
+| Choice | Why |
+|---|---|
+| **Python**, with the official MCP library. | It is what the project owner works in. |
+| **A stub model is the default.** It files each source as one page and rates everything Low. | The governed loop can be tried with no API key. Set `RE_MODEL_PROVIDER=anthropic` and add a key for real ingest. |
+| **The web app is React**, with Vite, TypeScript, and Tailwind CSS, the same stack as the owner's DockMaster project. | The owner's standing choice: any front end is built with React. A first version rendered pages on the server; it was replaced the same day. |
+| **The web app talks to the server through a JSON API under `/api`**, and the server serves the built app. | Still one container. The API calls the same `WikiService` methods as the AI tools, so the same role checks apply. |
+| **Fonts are bundled with the app**, not loaded from the internet. | The server is meant to run on a private network. |
+| **Markdown is rendered in the browser with raw HTML switched off.** | Page content comes from sources and from the AI, so it must stay inert. |
+| **Browser sign-in keeps the token on the server** and gives the browser only a random session cookie. Requests that change something must also carry a per-session token. | The login token never reaches page scripts. |
+| **Ports:** wiki 8000, Keycloak 8080, AI client callback 9876. | |
+| **Core logic is in `service.py` and has no dependency on MCP or the web.** | It can be tested directly, and both front ends call the same role checks. |

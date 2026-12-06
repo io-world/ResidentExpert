@@ -1,0 +1,221 @@
+{
+  "realm": "residentexpert",
+  "displayName": "ResidentExpert (alpha test realm)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 28800,
+  "roles": {
+    "client": {
+      "resident-expert-wiki": [
+        {
+          "name": "reader",
+          "description": "Query and browse the wiki"
+        },
+        {
+          "name": "contributor",
+          "description": "Reader, plus propose sources and corrections"
+        },
+        {
+          "name": "approver",
+          "description": "Contributor, plus review, publish, reject and verify"
+        },
+        {
+          "name": "admin",
+          "description": "Manage settings for this wiki"
+        },
+        {
+          "name": "direct_publish",
+          "description": "Granted to individual approvers: their own non-critical changes go live without waiting"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "resident-expert-wiki",
+      "name": "ResidentExpert wiki",
+      "description": "Holds this wiki's roles. Nothing logs in as this client.",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "claude-code",
+      "name": "Claude Code",
+      "description": "Pre-registered AI client. Only registered apps can start a login.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:9876/callback",
+        "http://127.0.0.1:9876/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "wiki-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "http://localhost:8000/mcp",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "resident-expert-web",
+      "name": "ResidentExpert web pages",
+      "description": "Browser sign-in for the wiki's own web pages.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:8000/auth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8000/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "wiki-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "http://localhost:8000/mcp",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "maria",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "maria@residentexpert.test",
+      "firstName": "Maria",
+      "lastName": "Contributor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bEpgI6b6v9ioKTpuzi",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "contributor"
+        ]
+      }
+    },
+    {
+      "username": "jon",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "jon@residentexpert.test",
+      "firstName": "Jon",
+      "lastName": "Approver",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lWYmZ3J6InoisDoWW9",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "approver"
+        ]
+      }
+    },
+    {
+      "username": "sam",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "sam@residentexpert.test",
+      "firstName": "Sam",
+      "lastName": "Senior",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0BoUTPKoGsO5bhMBJU",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "approver",
+          "direct_publish"
+        ]
+      }
+    },
+    {
+      "username": "rita",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "rita@residentexpert.test",
+      "firstName": "Rita",
+      "lastName": "Reader",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "0EqyiRrPHNgy1XChW0",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "reader"
+        ]
+      }
+    },
+    {
+      "username": "ada",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ada@residentexpert.test",
+      "firstName": "Ada",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "JAiLIODjtMg2zCJ5H9",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "resident-expert-wiki": [
+          "admin"
+        ]
+      }
+    }
+  ]
+}

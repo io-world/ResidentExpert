@@ -1,0 +1,178 @@
+// The only module that talks to the server. Components never call fetch directly.
+// Shapes mirror server/resident_expert/web_api.py, which is the source of truth.
+
+export type Status = "verified" | "unverified";
+export type ReviewLevel = "cautious" | "balanced" | "flexible";
+
+export interface Me {
+  name: string;
+  roles: string[];
+  can_read: boolean;
+  can_propose: boolean;
+  can_approve: boolean;
+  can_direct_publish: boolean;
+  is_admin: boolean;
+  csrf: string;
+}
+
+export interface HomeSummary {
+  total_pages: number;
+  waiting_for_approval?: number;
+  unverified_pages?: number;
+  review_before_publishing?: boolean;
+  review_level?: ReviewLevel;
+}
+
+export interface PageSummary {
+  path: string;
+  id: string;
+  title: string;
+  type: string;
+  description: string;
+  topics: string[];
+  status: Status;
+  critical: boolean;
+}
+
+export interface WikiPage extends PageSummary {
+  aliases: string[];
+  sources: string[];
+  last_verified_by: string | null;
+  last_verified_at: string | null;
+  updated: string;
+  body: string;
+}
+
+export interface ProposeResult {
+  status: "waiting_for_approval" | "live_unverified" | "nothing_to_change";
+  message?: string;
+  proposal_id?: number;
+  why?: string;
+  pages?: { path: string; action: string }[];
+  rules_fired?: string[];
+  rating?: string | null;
+  rating_reason?: string | null;
+}
+
+export interface MyProposal {
+  proposal_id: number;
+  title: string;
+  status: "held" | "published" | "rejected" | "withdrawn";
+  decision_reason: string | null;
+}
+
+export interface WaitingProposal {
+  proposal_id: number;
+  title: string;
+  proposed_by: string;
+  created_at: string;
+  pages: number;
+  rules_fired: string[];
+  rating: string | null;
+  going_stale: boolean;
+  changed_since_review: boolean;
+  you_can_publish: boolean;
+}
+
+export interface ChangeLine {
+  kind: "added" | "removed" | "same";
+  text: string;
+}
+
+export interface ProposalView {
+  proposal_id: number;
+  title: string;
+  proposed_by: string;
+  source: string;
+  rules_fired: string[];
+  rating: string | null;
+  rating_reason: string | null;
+  changed_since_review: boolean;
+  is_your_own: boolean;
+  changes: { path: string; action: string; type: string; title: string; lines: ChangeLine[] }[];
+}
+
+export interface UnverifiedPage {
+  path: string;
+  title: string;
+  type: string;
+  updated: string;
+  you_can_verify: boolean;
+}
+
+export interface Settings {
+  review_before_publishing: boolean;
+  review_level: ReviewLevel;
+  critical_types: string[];
+  watch_words: string[];
+  max_pages_touched: number;
+  rubric_prompt: string;
+}
+
+export interface SettingsView {
+  settings: Settings;
+  review_levels: ReviewLevel[];
+  page_types: string[];
+}
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actor_name: string;
+  action: string;
+  detail: Record<string, unknown>;
+}
+
+/** The server refused: signed out, not allowed, or the request was wrong. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+let csrf = "";
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    headers["X-CSRF-Token"] = csrf;
+  }
+  const reply = await fetch(path, {
+    method,
+    headers,
+    credentials: "same-origin",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) {
+    const reason = reply.status === 401 ? "You are signed out." : data.reason || "Something went wrong.";
+    throw new ApiError(reply.status, reason);
+  }
+  return data as T;
+}
+
+export const api = {
+  async me(): Promise<Me> {
+    const me = await request<Me>("GET", "/api/me");
+    csrf = me.csrf;
+    return me;
+  },
+  logout: () => request<{ redirect: string }>("POST", "/api/logout"),
+  home: () => request<HomeSummary>("GET", "/api/home"),
+  pages: () => request<{ pages: PageSummary[]; page_types: string[] }>("GET", "/api/pages"),
+  page: (path: string) => request<WikiPage>("GET", `/api/page?path=${encodeURIComponent(path)}`),
+  propose: (title: string, source_text: string) =>
+    request<ProposeResult>("POST", "/api/propose", { title, source_text }),
+  myProposals: () => request<{ proposals: MyProposal[] }>("GET", "/api/proposals/mine"),
+  withdraw: (id: number) => request<unknown>("POST", `/api/proposals/${id}/withdraw`),
+  approvals: () => request<{ proposals: WaitingProposal[] }>("GET", "/api/approvals"),
+  approval: (id: number) => request<ProposalView>("GET", `/api/approvals/${id}`),
+  publish: (id: number) => request<{ status: string }>("POST", `/api/approvals/${id}/publish`),
+  reject: (id: number, reason: string) => request<unknown>("POST", `/api/approvals/${id}/reject`, { reason }),
+  unverified: () => request<{ pages: UnverifiedPage[] }>("GET", "/api/unverified"),
+  verify: (path: string) => request<unknown>("POST", "/api/verify", { path }),
+  settings: () => request<SettingsView>("GET", "/api/settings"),
+  saveSettings: (changes: Partial<Settings>) => request<SettingsView>("PUT", "/api/settings", changes),
+  audit: () => request<{ entries: AuditEntry[] }>("GET", "/api/audit"),
+};
