@@ -43,7 +43,7 @@ Ordered by how soon they matter.
 
 | What | Why it matters | How to test |
 |---|---|---|
-| **Real AI ingest and rating.** | Only the stub model and a scripted test model have run. The prompts in `model.py` are a first draft. | Set `RE_MODEL_PROVIDER=anthropic`, add a key, and propose real sources. |
+| **Real AI ingest and rating.** | Only the stub model and a scripted test model have run. The prompts in `model.py` are a first draft. | Set `RESIDENTEXPERT_MODEL_PROVIDER=anthropic`, add a key, and propose real sources. |
 | **Ingest quality:** does the AI update existing pages instead of creating duplicates? | The whole value of the wiki depends on it. | Needs realistic test material. |
 
 ## Known faults
@@ -52,9 +52,8 @@ Found on 2026-12-06. The full list of that day's problems and fixes is in [STATU
 
 | Fault | What is known | Next step |
 |---|---|---|
-| **The single setup has not been run yet.** | On 2026-12-06 the private and network setups were merged into one (see DECISIONS.md, section 4). The parts are the ones that ran that evening, but this arrangement of them is new: one Docker file, the realm written at every start, no passwords in the repository, and `start.sh` checking `.env`. | Run `./start.sh fresh`, sign in on the web, connect the Claude app, and propose. |
-| **Keycloak's admin console.** | It is meant to work only on the machine running Docker, at `http://localhost:8080/admin`, while the admin account's sign-in pages come through the HTTPS front. It failed once with "Timeout when waiting for 3rd party check iframe message" when those pages were blocked; the block was removed. Nobody has seen it work since. A real organization needs it to add people. | Open it and sign in as `admin`. If it fails when the address is not `localhost`, find another way for an admin to reach it. |
-| **The five test people.** | Maria, jon, sam, rita and ada make no sense in a real organization. | Decide whether they become demo people that load and clear with the sample pack, so a real install starts with one admin. |
+| **The blank expert has not been started yet, and the sample has only been looked at briefly.** | On 2026-12-06 the private and network setups were merged into one, the five test people were moved out of the product into a sample pack, and a first admin from `.env` was added (see DECISIONS.md, section 4). The owner started the sample that night and reported it working. Nobody has recorded a check of each page, or started a blank expert. | With the sample: sign in as maria and jon, look at every page, connect the Claude app, and reject a waiting change by hand. Then `./start.sh fresh`: sign in as the first admin. |
+| **Keycloak's admin console.** | It is meant to work only on the machine running Docker, at `http://localhost:8080/admin`, while the admin account's sign-in pages come through the HTTPS front. It failed once with "Timeout when waiting for 3rd party check iframe message" when those pages were blocked; the block was removed. Nobody has seen it work since. A blank expert depends on it: it is the only way to add people after the first admin. | Open it and sign in as `admin`. If it fails when the address is not `localhost`, find another way for an admin to reach it. |
 | **Keycloak's own Account page errors for test users.** | Users loaded from `realm.json` lack Keycloak's default roles. ResidentExpert does not use that page. | Add the default roles to the test people in `realm.json`. |
 | **An unexplained "user is not authorized" at sign-in.** | Reported once by the owner. Not reproduced: maria signs in from Chrome, the desktop app's browser pane, and Claude Code. | Note the address bar when it happens again. |
 

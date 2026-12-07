@@ -43,12 +43,15 @@ def _diff_lines(before: str, after: str) -> list[dict[str, str]]:
 
 class WebAPI:
     def __init__(self, service: WikiService, auth: Any, dist_dir: str,
-                 team_name: str = "Support", connection_name: str = "support-expert"):
+                 team_name: str = "Support", connection_name: str = "support-expert",
+                 sample: str = ""):
         self.service = service
         self.auth = auth
         self.dist_dir = dist_dir
         self.team_name = team_name
         self.connection_name = connection_name
+        # The sample pack this expert was filled from, or "" for a real one.
+        self.sample = sample
 
     # -- plumbing ------------------------------------------------------
 
@@ -156,7 +159,8 @@ class WebAPI:
 
     async def me(self, request, caller: Caller, session: Session) -> dict[str, Any]:
         return {**self.service.whoami(caller), "csrf": session.csrf,
-                "team": self.team_name, "connection": self.connection_name}
+                "team": self.team_name, "connection": self.connection_name,
+                "sample": self.sample}
 
     async def home(self, request, caller: Caller, session) -> dict[str, Any]:
         index = await self._run(self.service.wiki_index, caller)

@@ -192,6 +192,6 @@ class AnthropicModel:
 def build_model(provider: str, api_key: str, model_name: str, base_url: str) -> Model:
     if provider == "anthropic":
         if not api_key:
-            raise RuntimeError("RE_MODEL_PROVIDER is anthropic but ANTHROPIC_API_KEY is not set")
+            raise RuntimeError("RESIDENTEXPERT_MODEL_PROVIDER is anthropic but ANTHROPIC_API_KEY is not set")
         return AnthropicModel(api_key, model_name, base_url)
     return StubModel()

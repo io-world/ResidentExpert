@@ -6,7 +6,7 @@ what comes next. Last updated 2026-12-06.
 ## At a glance
 
 - **The governed loop works and is tested:** propose, hard rules, rating, hold or publish,
-  review, publish or reject, verify. 76 automated tests pass.
+  review, publish or reject, verify. 88 automated tests pass.
 - **The containers start, and Keycloak imports the test realm.** Confirmed on the owner's
   machine on 2026-12-05. A third container (Caddy, for HTTPS) was added on 2026-12-06.
 - **Signing in through Keycloak works, from the web pages and from Claude Code in Terminal.**
@@ -19,8 +19,11 @@ what comes next. Last updated 2026-12-06.
 - **It works across two machines.** The same day, with the expert on a Mac, jon signed in from
   a browser on a Windows computer on the same network.
 - **There is now one way to run it,** with the address and passwords set in `.env` and no
-  passwords in the repository. That single setup was built late on 2026-12-06 from the parts
-  that ran that day. **It has not been run yet.**
+  people or passwords in the repository. It starts blank (`./start.sh`, one first admin) or
+  with a sample (`./start.sh sample`, five made-up people and 12 pages of written knowledge).
+  All of this was built late on 2026-12-06. The owner started the sample on his Mac that night
+  and reported it working; what exactly was checked was not recorded. The blank start and the
+  Keycloak admin console are **not yet confirmed**.
 - **The loop has run live, on 2026-12-06.** From the Claude desktop app at `https://localhost`,
   maria proposed "Tuesday sync"; at review level Balanced it went live unverified, and jon
   verified it in the web app. Ada set the review level to Cautious in the web app. Maria's next
@@ -61,7 +64,8 @@ what comes next. Last updated 2026-12-06.
 | AI client sign-in with a pre-registered client | Works from Claude Code in Terminal. Confirmed on 2026-12-06 once every group carried the stay-signed-in role. Works from the desktop app's Code tab over HTTPS. |
 | HTTPS through Caddy, with its certificate authority kept in `caddy/data` | Ran on the owner's Mac on 2026-12-06, at `https://localhost` and at the Mac's network name. The Claude app connected and proposed through it. |
 | Real model for ingest and rating | Written, **not yet run** |
-| One setup: the address and passwords come from `.env`, the realm file is written at each start, `start.sh` starts it (`docs/OTHER-MACHINES.md` for a second machine) | Written; the realm step and the script are tested. **Not yet run** in Docker in this form. |
+| One setup: the address and passwords come from `.env`, the realm file is written at each start, `start.sh` starts it (`docs/OTHER-MACHINES.md` for a second machine) | Written; the realm step and the script are tested. Started on the owner's Mac on 2026-12-06 with the sample. |
+| Blank or sample at start: a first admin from `.env`; a sample pack (`samples/support/`: five people, 15 sources, 12 pages, two waiting changes, a rejection, health check findings) loaded through the real propose, publish and verify steps; a "Sample data" notice in the web app | Built, tested. The sample was started on the owner's Mac on 2026-12-06 and reported working. A blank start is **not yet confirmed**. |
 
 ## Problems found on 2026-12-06
 
@@ -120,8 +124,9 @@ In the design, with nothing in code yet:
 
 Two files can't be written to the owner's computer by a remote Claude session, by design:
 
-- `.env`: copy from `.env.example` and fill in the three required lines (the Keycloak admin
-  password, the address, and the test password).
+- `.env`: copy from `.env.example` and fill in the required lines (the Keycloak admin
+  password, the address, the first admin and their password, and for the sample, the sample
+  password).
 - `.mcp.json`: copy the connection text from the web app's Setup page.
 
 Each machine that connects also has to be told once to trust the certificate (README, step 3).
@@ -158,6 +163,6 @@ python -m pytest -q        # expect 74 passed
 ```
 
 ```bash
-./start.sh                 # then open https://<the name in RE_HOST_NAME>
+./start.sh sample          # then open https://<the name in RESIDENTEXPERT_HOST_NAME>
 docker compose logs wiki   # the wiki server logs why it refuses any token
 ```

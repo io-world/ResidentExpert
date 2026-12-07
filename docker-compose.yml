@@ -2,25 +2,31 @@
 #
 # Start it with ./start.sh, which checks the settings below first.
 #
-# Three lines in .env are required (see .env.example):
-#   KEYCLOAK_ADMIN_PASSWORD   the Keycloak admin's password
-#   RE_HOST_NAME              the name people reach this expert by
-#   RE_TEST_PASSWORD          your own password for the five test people
+# Four lines in .env are required (see .env.example):
+#   KEYCLOAK_ADMIN_PASSWORD    the Keycloak admin's password
+#   RESIDENTEXPERT_HOST_NAME               the name people reach this expert by
+#   RESIDENTEXPERT_FIRST_ADMIN             the user name of the first admin
+#   RESIDENTEXPERT_FIRST_ADMIN_PASSWORD    that person's password
+# "./start.sh sample" also needs RESIDENTEXPERT_SAMPLE_PASSWORD, for the sample people.
 #
 # People reach it over HTTPS on ports 443 and 8443, from any machine that can
 # reach this one by that name. Keycloak's admin console is on this machine only.
 
 services:
-  # Writes the realm file for this installation: its address, and your password
-  # for the test people. Runs once at each start and exits.
+  # Writes the realm file for this installation: its address, the first admin,
+  # and with a sample, the sample people. Runs once at each start and exits.
   realm-setup:
     build:
       context: .
       dockerfile: server/Dockerfile
     command: ["python", "-m", "resident_expert.realm_setup", "/in/realm.json", "/out/realm.json"]
     environment:
-      RE_PUBLIC_URL: https://${RE_HOST_NAME:?Set RE_HOST_NAME in .env. See the README}
-      RE_TEST_PASSWORD: ${RE_TEST_PASSWORD:?Set RE_TEST_PASSWORD in .env. See the README}
+      RESIDENTEXPERT_PUBLIC_URL: https://${RESIDENTEXPERT_HOST_NAME:?Set RESIDENTEXPERT_HOST_NAME in .env. See the README}
+      RESIDENTEXPERT_FIRST_ADMIN: ${RESIDENTEXPERT_FIRST_ADMIN:?Set RESIDENTEXPERT_FIRST_ADMIN in .env. See the README}
+      RESIDENTEXPERT_FIRST_ADMIN_PASSWORD: ${RESIDENTEXPERT_FIRST_ADMIN_PASSWORD:?Set RESIDENTEXPERT_FIRST_ADMIN_PASSWORD in .env. See the README}
+      # Set by "./start.sh sample". Empty means a blank expert.
+      RESIDENTEXPERT_SAMPLE: ${RESIDENTEXPERT_SAMPLE:-}
+      RESIDENTEXPERT_SAMPLE_PASSWORD: ${RESIDENTEXPERT_SAMPLE_PASSWORD:-}
     volumes:
       - ./keycloak/realm.json:/in/realm.json:ro
       - realm-import:/out
@@ -32,7 +38,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       # The address a browser uses, so tokens carry a stable issuer.
-      KC_HOSTNAME: https://${RE_HOST_NAME}:8443
+      KC_HOSTNAME: https://${RESIDENTEXPERT_HOST_NAME}:8443
       # The admin console is used straight from this machine, not through Caddy.
       KC_HOSTNAME_ADMIN: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
@@ -55,15 +61,17 @@ services:
       context: .
       dockerfile: server/Dockerfile
     environment:
-      RE_PUBLIC_URL: https://${RE_HOST_NAME}
-      RE_RESOURCE_URL: https://${RE_HOST_NAME}/mcp
-      RE_ISSUER_URL: https://${RE_HOST_NAME}:8443/realms/residentexpert
-      RE_JWKS_URL: http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs
-      RE_ALLOWED_HOSTS: ${RE_HOST_NAME},${RE_HOST_NAME}:*,localhost,localhost:*,127.0.0.1,127.0.0.1:*
+      RESIDENTEXPERT_PUBLIC_URL: https://${RESIDENTEXPERT_HOST_NAME}
+      RESIDENTEXPERT_RESOURCE_URL: https://${RESIDENTEXPERT_HOST_NAME}/mcp
+      RESIDENTEXPERT_ISSUER_URL: https://${RESIDENTEXPERT_HOST_NAME}:8443/realms/residentexpert
+      RESIDENTEXPERT_JWKS_URL: http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs
+      RESIDENTEXPERT_ALLOWED_HOSTS: ${RESIDENTEXPERT_HOST_NAME},${RESIDENTEXPERT_HOST_NAME}:*,localhost,localhost:*,127.0.0.1,127.0.0.1:*
       # The team this expert belongs to. People and AI clients address it by this name.
-      RE_TEAM_NAME: ${RE_TEAM_NAME:-Support}
-      RE_MODEL_PROVIDER: ${RE_MODEL_PROVIDER:-stub}
-      RE_MODEL_NAME: ${RE_MODEL_NAME:-claude-sonnet-5-5}
+      RESIDENTEXPERT_TEAM_NAME: ${RESIDENTEXPERT_TEAM_NAME:-Support}
+      # Set by "./start.sh sample": fills an empty expert with the sample's pages.
+      RESIDENTEXPERT_SAMPLE: ${RESIDENTEXPERT_SAMPLE:-}
+      RESIDENTEXPERT_MODEL_PROVIDER: ${RESIDENTEXPERT_MODEL_PROVIDER:-stub}
+      RESIDENTEXPERT_MODEL_NAME: ${RESIDENTEXPERT_MODEL_NAME:-claude-sonnet-5-5}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       # For front-end development only (the Vite dev server forwards here).
@@ -80,7 +88,7 @@ services:
   caddy:
     image: caddy:2
     environment:
-      RE_HOST_NAME: ${RE_HOST_NAME}
+      RESIDENTEXPERT_HOST_NAME: ${RESIDENTEXPERT_HOST_NAME}
     ports:
       - "443:443"
       - "8443:8443"

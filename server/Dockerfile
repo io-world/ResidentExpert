@@ -19,12 +19,14 @@ WORKDIR /app
 COPY server/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY server/resident_expert ./resident_expert
+COPY samples ./samples
 COPY --from=web /web/dist ./web_dist
 
 # The wiki's git repository and state store live on a persistent volume.
 VOLUME /data
-ENV RE_DATA_DIR=/data
-ENV RE_WEB_DIST=/app/web_dist
+ENV RESIDENTEXPERT_DATA_DIR=/data
+ENV RESIDENTEXPERT_WEB_DIST=/app/web_dist
+ENV RESIDENTEXPERT_SAMPLES_DIR=/app/samples
 EXPOSE 8000
 
 CMD ["python", "-m", "resident_expert.server"]

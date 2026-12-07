@@ -6,7 +6,7 @@ is in [STATUS.md](STATUS.md).
 
 ## The containers
 
-There is one way to run it. The address comes from `RE_HOST_NAME` in `.env`; `localhost` is
+There is one way to run it. The address comes from `RESIDENTEXPERT_HOST_NAME` in `.env`; `localhost` is
 used below as the example.
 
 A third container, Caddy, sits in front of the two below and serves them over HTTPS: the
@@ -18,8 +18,20 @@ Keycloak's admin console is not served through Caddy; it stays at
 `http://localhost:8080/admin` on the machine running Docker.
 
 A fourth container, `realm-setup`, runs for a moment at each start. `keycloak/realm.json` is a
-template with no passwords; `realm_setup.py` fills in the address and the test password from
-`.env` and writes the file Keycloak imports.
+template with no people and no passwords; `realm_setup.py` fills in the address and the first
+admin from `.env`, adds a sample pack's people when there is one, and writes the file Keycloak
+imports.
+
+## Blank or sample
+
+The product starts blank. `./start.sh sample` sets `RESIDENTEXPERT_SAMPLE`, and two things follow. The
+realm step adds the pack's people, each with a fixed id. And at start-up, `sample.py` fills the
+expert if it is empty: it swaps in a stand-in for the model that hands back the pack's
+pre-written pages, then runs the pack's steps through `WikiService` as those people (propose,
+publish, reject, verify, a settings change, a full health check). The fixed ids are what make
+the history it writes belong to the people who later sign in. A marker file in the data folder
+records the load, and the web app shows a "Sample data" notice while it is there. The pack
+itself is in `samples/`, outside the product's code.
 
 ```
   browser ──────────────┐                 ┌──────────── AI client (Claude Code)
@@ -161,7 +173,7 @@ Both paths end at the same place: `caller_from_claims` reads the roles from the 
 | `resident-expert-web` | Browser sign-in for the web pages. |
 | `claude-code` | The pre-registered AI client. |
 
-Both login clients have an audience mapper that adds the expert's address (`https://<RE_HOST_NAME>/mcp`) to tokens.
+Both login clients have an audience mapper that adds the expert's address (`https://<RESIDENTEXPERT_HOST_NAME>/mcp`) to tokens.
 Roles: `reader`, `contributor`, `approver`, `admin`, `direct_publish`.
 
 People get roles through groups, never directly:
@@ -201,18 +213,18 @@ Every change is written to the audit trail.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `RE_DATA_DIR` | `/data` | Where the git repository and SQLite file live |
-| `RE_PUBLIC_URL` | `https://<RE_HOST_NAME>` in Docker | The address a person types into a browser |
-| `RE_RESOURCE_URL` | `https://<RE_HOST_NAME>/mcp` in Docker | The address tokens must be issued for |
-| `RE_ISSUER_URL` | `https://<RE_HOST_NAME>:8443/realms/residentexpert` in Docker | Keycloak, as a browser sees it |
-| `RE_JWKS_URL` | `http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs` | Keycloak's keys, as the server reaches them |
-| `RE_ROLES_CLIENT` | `resident-expert-wiki` | The Keycloak client that carries the roles |
-| `RE_WEB_CLIENT` | `resident-expert-web` | The Keycloak client for browser sign-in |
-| `RE_MODEL_PROVIDER` | `stub` | `stub` or `anthropic` |
-| `RE_MODEL_NAME` | `claude-sonnet-5-5` | Model for ingest and rating |
-| `RE_MODEL_BASE_URL` | empty | Set to use a different model endpoint |
+| `RESIDENTEXPERT_DATA_DIR` | `/data` | Where the git repository and SQLite file live |
+| `RESIDENTEXPERT_PUBLIC_URL` | `https://<RESIDENTEXPERT_HOST_NAME>` in Docker | The address a person types into a browser |
+| `RESIDENTEXPERT_RESOURCE_URL` | `https://<RESIDENTEXPERT_HOST_NAME>/mcp` in Docker | The address tokens must be issued for |
+| `RESIDENTEXPERT_ISSUER_URL` | `https://<RESIDENTEXPERT_HOST_NAME>:8443/realms/residentexpert` in Docker | Keycloak, as a browser sees it |
+| `RESIDENTEXPERT_JWKS_URL` | `http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs` | Keycloak's keys, as the server reaches them |
+| `RESIDENTEXPERT_ROLES_CLIENT` | `resident-expert-wiki` | The Keycloak client that carries the roles |
+| `RESIDENTEXPERT_WEB_CLIENT` | `resident-expert-web` | The Keycloak client for browser sign-in |
+| `RESIDENTEXPERT_MODEL_PROVIDER` | `stub` | `stub` or `anthropic` |
+| `RESIDENTEXPERT_MODEL_NAME` | `claude-sonnet-5-5` | Model for ingest and rating |
+| `RESIDENTEXPERT_MODEL_BASE_URL` | empty | Set to use a different model endpoint |
 | `ANTHROPIC_API_KEY` | empty | Needed when the provider is `anthropic` |
-| `RE_ALLOWED_HOSTS` | `localhost:*,127.0.0.1:*` | Host names the MCP endpoint accepts |
+| `RESIDENTEXPERT_ALLOWED_HOSTS` | `localhost:*,127.0.0.1:*` | Host names the MCP endpoint accepts |
 
 ## Tests
 

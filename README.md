@@ -53,24 +53,32 @@ cd ResidentExpert
 cp .env.example .env
 ```
 
-Open `.env` and fill in the three required lines. This file stays on your machine and is
-ignored by git.
+Open `.env` and fill in the required lines. This file stays on your machine and is ignored by
+git.
 
 | Line | What to put |
 |---|---|
-| `KEYCLOAK_ADMIN_PASSWORD` | A password of your own for the Keycloak admin |
-| `RE_HOST_NAME` | The name people reach this expert by, in lower case. On a server, its name (`support.example.com`). On a Mac at home, its network name (`macbook-pro.local`; run `scutil --get LocalHostName` and add `.local`). To try it on one machine only, `localhost` |
-| `RE_TEST_PASSWORD` | One password of your own, 12 characters or more, for the five test people below. Use letters, digits and dashes |
+| `KEYCLOAK_ADMIN_PASSWORD` | A password of your own for the Keycloak admin, who manages people and groups |
+| `RESIDENTEXPERT_HOST_NAME` | The name people reach this expert by, in lower case. On a server, its name (`support.example.com`). On a Mac at home, its network name (`macbook-pro.local`; run `scutil --get LocalHostName` and add `.local`). To try it on one machine only, `localhost` |
+| `RESIDENTEXPERT_FIRST_ADMIN` and `RESIDENTEXPERT_FIRST_ADMIN_PASSWORD` | A user name and a password (12 characters or more) for the first person who can sign in. They are an admin and an approver, and they add everyone else |
+| `RESIDENTEXPERT_SAMPLE_PASSWORD` | Only for the sample: one password of your own, 12 characters or more, shared by its five made-up people |
 
 There is one way to run ResidentExpert, and it is the way an organization runs it: on a
-machine people reach over a network, on HTTPS, with passwords you set. There are no passwords
-in this repository.
+machine people reach over a network, on HTTPS, with passwords you set. There are no people and
+no passwords in this repository.
 
-**2. Start it**
+**2. Start it: blank, or with the sample**
 
 ```bash
-./start.sh
+./start.sh            # a blank expert: no pages, and only the first admin
+./start.sh sample     # the sample: five made-up people and a team's written knowledge
 ```
+
+Start with the sample to see how it works. It fills every screen: pages, changes waiting under
+Review, a rejected proposal, health check findings, and the history behind them. A notice at
+the top of every page says it is sample data. See [samples/README.md](samples/README.md).
+Start blank to put your own team's knowledge in. Changing from one to the other clears the
+data, and `start.sh` asks first.
 
 `start.sh` checks Docker and your settings, stops anything left over from last time, and starts
 everything in this window. Use it every time. Stop with Ctrl+C. The first start takes a minute
@@ -82,15 +90,16 @@ the addresses.
 - Keycloak admin console: http://localhost:8080/admin, on this machine only (sign in as `admin`
   with the password you set)
 
-To start again from empty, run `./start.sh fresh`. It clears the pages, the proposals and
-Keycloak's data, and keeps the certificate. You need it after changing `RE_TEST_PASSWORD` or
-`keycloak/realm.json`, because Keycloak reads its setup only into an empty database. If you
-change `RE_HOST_NAME`, `start.sh` notices and asks before clearing.
+To start again from empty, add `fresh`: `./start.sh fresh` or `./start.sh sample fresh`. It
+clears the pages, the proposals and Keycloak's data, and keeps the certificate. You need it
+after changing a password line or `keycloak/realm.json`, because Keycloak reads its setup only
+into an empty database. If you change `RESIDENTEXPERT_HOST_NAME`, `start.sh` notices and asks before
+clearing.
 
 Each ResidentExpert belongs to one team and is addressed by that team's name. The test setup is
-Support's expert. To change it, set `RE_TEAM_NAME` in `.env`.
+Support's expert. To change it, set `RESIDENTEXPERT_TEAM_NAME` in `.env`.
 
-**Who can reach it.** Any machine that can reach this one by the name in `RE_HOST_NAME`, on
+**Who can reach it.** Any machine that can reach this one by the name in `RESIDENTEXPERT_HOST_NAME`, on
 ports 443 and 8443. With `localhost`, that is this machine only. With a network name, it is
 everyone on that network, and your passwords are what keep them out. Don't run it on a network
 you don't trust.
@@ -124,7 +133,7 @@ one in place of this step.
 **Open the web pages**
 
 Go to `https://<your name>` in a browser. It sends you to the Keycloak login page. Sign in as
-one of the test people below, with the password from your `RE_TEST_PASSWORD` line.
+your first admin, or with the sample, as one of the sample people below.
 
 [docs/OTHER-MACHINES.md](docs/OTHER-MACHINES.md) covers reaching it from a second computer
 and what to check when that fails.
@@ -133,7 +142,7 @@ and what to check when that fails.
 
 Proposing is done from an AI client, not the web app. Follow
 [docs/SETUP.md](docs/SETUP.md): it connects Claude Code, lists the skills, and runs the
-whole loop (maria proposes from Claude Code; jon verifies and approves in the web app; ada
+whole loop with the sample people (maria proposes from Claude Code; jon verifies and publishes in the web app; ada
 changes the review level).
 
 To switch users, use Sign out. It also signs you out of Keycloak.
@@ -148,25 +157,31 @@ claude mcp add --scope user --transport http --client-id claude-code --callback-
   support-expert https://<your name>/mcp
 ```
 
-## Test users
+## People
 
-| User | Group | Can |
-|---|---|---|
-| maria | Contributors | Read and propose |
-| jon | Approvers | Also review, publish, reject and verify |
-| sam | Senior approvers | Also publish their own non-critical changes directly |
-| rita | Readers | Read only |
-| ada | Admins | Change settings |
+**A blank expert** starts with one person: the first admin from `.env`. They can change the
+settings, and publish, reject and verify other people's changes. The two-person rule still
+holds, so their own proposals need a second approver to verify or publish them.
+
+**Adding a person:** on the machine running Docker, open the Keycloak admin console at
+http://localhost:8080/admin and sign in as `admin` with your `KEYCLOAK_ADMIN_PASSWORD`. Pick
+the `residentexpert` realm, create the user, set a password under **Credentials**, then open
+their **Groups** tab and click **Join group**. New people start in Readers automatically.
+
+| Group | Can |
+|---|---|
+| Readers | Read and ask |
+| Contributors | Also propose |
+| Approvers | Also review, publish, reject and verify |
+| Senior approvers | Also skip the wait for their own routine changes |
+| Admins | Change settings |
 
 Permissions come from groups. Each group carries a role, and people get roles only by being in
 a group.
 
-**Adding a user:** in the Keycloak admin console, pick the `residentexpert` realm, create the
-user, set a password under **Credentials**, then open their **Groups** tab and click **Join
-group**. New users start in Readers automatically.
-
-All five share the password on your `RE_TEST_PASSWORD` line in `.env`. They are demo people for
-trying the roles. A real team would delete them and add its own people.
+**The sample** adds five made-up people, one per group: maria (Contributors), jon (Approvers),
+sam (Senior approvers), rita (Readers) and ada (Admins). All five sign in with your
+`RESIDENTEXPERT_SAMPLE_PASSWORD`. See [samples/README.md](samples/README.md).
 
 ## If sign-in fails
 
@@ -204,7 +219,7 @@ knowledge into existing pages.
 To use a real model, edit `.env`:
 
 ```
-RE_MODEL_PROVIDER=anthropic
+RESIDENTEXPERT_MODEL_PROVIDER=anthropic
 ANTHROPIC_API_KEY=your-key
 ```
 
@@ -240,6 +255,7 @@ Sign-in sends the browser back to port 8000, not 5173. After signing in there, r
 ```
 docker-compose.yml        the containers
 start.sh                  the one command that starts it
+samples/                  the sample pack: a made-up team's people, sources and pages
 .env.example              copy to .env for local settings (the .env file is not for git)
 mcp-config-example.json   copy to .mcp.json to register the server for Claude Code
 keycloak/realm.json       test realm: roles, users, the pre-registered AI client

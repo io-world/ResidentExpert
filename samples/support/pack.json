@@ -1,0 +1,515 @@
+{
+  "name": "support",
+  "title": "Pebblecart Support",
+  "about": "A made-up Support team at a made-up grocery delivery company. Every person, page and source in it is invented.",
+  "people": [
+    {
+      "username": "maria",
+      "id": "5a1e0001-0000-4000-8000-000000000001",
+      "firstName": "Maria",
+      "lastName": "Okafor",
+      "email": "maria@pebblecart.example",
+      "group": "/Contributors",
+      "roles": [
+        "contributor"
+      ],
+      "about": "Support agent on the late shift. Proposes most of what the team knows."
+    },
+    {
+      "username": "jon",
+      "id": "5a1e0002-0000-4000-8000-000000000002",
+      "firstName": "Jon",
+      "lastName": "Reyes",
+      "email": "jon@pebblecart.example",
+      "group": "/Approvers",
+      "roles": [
+        "approver"
+      ],
+      "about": "Shift lead. Publishes, rejects and verifies."
+    },
+    {
+      "username": "sam",
+      "id": "5a1e0003-0000-4000-8000-000000000003",
+      "firstName": "Sam",
+      "lastName": "Whitfield",
+      "email": "sam@pebblecart.example",
+      "group": "/Senior approvers",
+      "roles": [
+        "approver",
+        "direct_publish"
+      ],
+      "about": "Senior shift lead. Routine changes of Sam's own skip the wait."
+    },
+    {
+      "username": "rita",
+      "id": "5a1e0004-0000-4000-8000-000000000004",
+      "firstName": "Rita",
+      "lastName": "Lindqvist",
+      "email": "rita@pebblecart.example",
+      "group": "/Readers",
+      "roles": [
+        "reader"
+      ],
+      "about": "New agent. Reads and asks."
+    },
+    {
+      "username": "ada",
+      "id": "5a1e0005-0000-4000-8000-000000000005",
+      "firstName": "Ada",
+      "lastName": "Mbeki",
+      "email": "ada@pebblecart.example",
+      "group": "/Admins",
+      "roles": [
+        "admin"
+      ],
+      "about": "Support operations manager. Sets the review rules."
+    }
+  ],
+  "steps": [
+    {
+      "do": "setting",
+      "by": "ada",
+      "key": "watch_words",
+      "value": [
+        "chargeback",
+        "legal"
+      ]
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Support hours and coverage",
+      "source": "sources/01-support-hours-and-coverage.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "concept",
+          "title": "Support hours and coverage",
+          "description": "When Support is open, how shifts run, and who is in charge on a shift.",
+          "topics": [
+            "hours",
+            "shifts"
+          ],
+          "aliases": [
+            "Opening hours",
+            "Shift pattern"
+          ],
+          "body": "pages/support-hours-and-coverage.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "verify",
+      "by": "jon",
+      "page": "Support hours and coverage"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Ticket priorities",
+      "source": "sources/02-ticket-priorities.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "concept",
+          "title": "Ticket priorities",
+          "description": "The three priority levels for tickets and what puts a ticket in each.",
+          "topics": [
+            "triage"
+          ],
+          "aliases": [
+            "P1 P2 P3",
+            "Triage levels"
+          ],
+          "body": "pages/ticket-priorities-v1.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "verify",
+      "by": "jon",
+      "page": "Ticket priorities"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Refund policy from Finance",
+      "source": "sources/03-refund-policy-from-finance.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "concept",
+          "title": "Refund policy",
+          "description": "What Pebblecart refunds, for how long after delivery, and how the money is returned.",
+          "topics": [
+            "refunds",
+            "finance"
+          ],
+          "aliases": [
+            "Refund rules"
+          ],
+          "body": "pages/refund-policy.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "verify",
+      "by": "jon",
+      "page": "Refund policy"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Tuesday sync",
+      "source": "sources/04-tuesday-sync.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "decision",
+          "title": "Priority tickets get a first reply within two hours",
+          "description": "The team's decision on how fast a priority ticket must get its first reply.",
+          "topics": [
+            "service levels"
+          ],
+          "aliases": [
+            "Two-hour rule",
+            "P1 first reply"
+          ],
+          "body": "pages/priority-tickets-get-a-first-reply-within-two-hours.md"
+        },
+        {
+          "type": "concept",
+          "title": "Ticket priorities",
+          "description": "The three priority levels for tickets, what puts a ticket in each, and how fast each is answered.",
+          "topics": [
+            "triage",
+            "service levels"
+          ],
+          "aliases": [
+            "P1 P2 P3",
+            "Triage levels"
+          ],
+          "body": "pages/ticket-priorities-v2.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "publish",
+      "by": "jon",
+      "proposal": "Tuesday sync"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Billing team contacts",
+      "source": "sources/05-billing-team-contacts.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "entity",
+          "title": "Billing team",
+          "description": "Who the Billing team is, what they handle, and how Support reaches them.",
+          "topics": [
+            "billing",
+            "contacts"
+          ],
+          "aliases": [
+            "Billing",
+            "Finance billing"
+          ],
+          "body": "pages/billing-team.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "verify",
+      "by": "jon",
+      "page": "Billing team"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Escalation runbook",
+      "source": "sources/06-escalation-runbook.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "procedure",
+          "title": "Escalating a priority ticket",
+          "description": "The steps for passing a priority ticket to a team outside Support.",
+          "topics": [
+            "escalation"
+          ],
+          "aliases": [
+            "Escalation runbook",
+            "P1 escalation"
+          ],
+          "body": "pages/escalating-a-priority-ticket.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "publish",
+      "by": "jon",
+      "proposal": "Escalation runbook"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "How we issue refunds",
+      "source": "sources/07-how-we-issue-refunds.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "procedure",
+          "title": "Issuing a refund",
+          "description": "The steps an agent follows to refund an item or a whole order.",
+          "topics": [
+            "refunds"
+          ],
+          "aliases": [
+            "Refund steps",
+            "How to refund"
+          ],
+          "body": "pages/issuing-a-refund-v1.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "publish",
+      "by": "jon",
+      "proposal": "How we issue refunds"
+    },
+    {
+      "do": "propose",
+      "by": "sam",
+      "title": "End of shift handover checklist",
+      "source": "sources/08-end-of-shift-handover-checklist.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "procedure",
+          "title": "Handing over at the end of a shift",
+          "description": "What to write down and do before the end of a shift, so nothing is dropped between shifts.",
+          "topics": [
+            "shifts",
+            "handover"
+          ],
+          "aliases": [
+            "Handover checklist",
+            "Shift handover"
+          ],
+          "body": "pages/handing-over-at-the-end-of-a-shift.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "publish",
+      "by": "jon",
+      "proposal": "End of shift handover checklist"
+    },
+    {
+      "do": "propose",
+      "by": "sam",
+      "title": "Incident note: duplicate charges on retry",
+      "source": "sources/09-incident-note-duplicate-charges-on-retry.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "concept",
+          "title": "Known issue: duplicate charge on payment retry",
+          "description": "Why some customers see two pending charges after retrying a payment, and what to tell them.",
+          "topics": [
+            "billing",
+            "known issues"
+          ],
+          "aliases": [
+            "Double charge",
+            "Two pending charges"
+          ],
+          "body": "pages/known-issue-duplicate-charge-on-payment-retry.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Tone guide from the onboarding deck",
+      "source": "sources/10-tone-guide-from-the-onboarding-deck.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "concept",
+          "title": "Tone and wording",
+          "description": "How Support writes to customers: the handful of rules from onboarding.",
+          "topics": [
+            "writing"
+          ],
+          "aliases": [
+            "Tone guide",
+            "How we write"
+          ],
+          "body": "pages/tone-and-wording.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Refund answers from the help centre",
+      "source": "sources/11-refund-answers-from-the-help-centre.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "concept",
+          "title": "Refund questions customers ask",
+          "description": "Ready answers to the refund questions customers ask most.",
+          "topics": [
+            "refunds",
+            "customer answers"
+          ],
+          "aliases": [
+            "Refund FAQ"
+          ],
+          "body": "pages/refund-questions-customers-ask.md"
+        }
+      ],
+      "expect": "live_unverified"
+    },
+    {
+      "do": "propose",
+      "by": "jon",
+      "title": "Weekend cover decision",
+      "source": "sources/12-weekend-cover-decision.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "decision",
+          "title": "Weekend cover runs on a rota",
+          "description": "The team's decision on how weekend shifts are staffed.",
+          "topics": [
+            "shifts"
+          ],
+          "aliases": [
+            "Weekend rota"
+          ],
+          "body": "pages/weekend-cover-runs-on-a-rota.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "publish",
+      "by": "sam",
+      "proposal": "Weekend cover decision"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Refund limit change request",
+      "source": "sources/13-refund-limit-change-request.md",
+      "rating": "High",
+      "rating_reason": "It changes the amount an agent can refund without approval.",
+      "pages": [
+        {
+          "type": "procedure",
+          "title": "Issuing a refund",
+          "description": "The steps an agent follows to refund an item or a whole order.",
+          "topics": [
+            "refunds"
+          ],
+          "aliases": [
+            "Refund steps",
+            "How to refund"
+          ],
+          "body": "pages/issuing-a-refund-v2.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Idea: close stale tickets without a reply",
+      "source": "sources/14-idea-close-stale-tickets-without-a-reply.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "procedure",
+          "title": "Closing stale tickets",
+          "description": "When and how a ticket with no recent activity is closed.",
+          "topics": [
+            "queue"
+          ],
+          "aliases": [
+            "Stale tickets"
+          ],
+          "body": "pages/closing-stale-tickets.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "reject",
+      "by": "jon",
+      "proposal": "Idea: close stale tickets without a reply",
+      "reason": "Every ticket gets a reply from a person before it is closed, including P3. Closing unread tickets hides problems. Propose a clean-up that sends a short reply first."
+    },
+    {
+      "do": "propose",
+      "by": "maria",
+      "title": "Forwarded customer email about a late order",
+      "source": "sources/15-forwarded-customer-email-about-a-late-order.md",
+      "rating": "Low",
+      "rating_reason": "A routine addition.",
+      "pages": [
+        {
+          "type": "source",
+          "title": "Example: late order complaint",
+          "description": "A real customer email about a late order, kept as an example for training.",
+          "topics": [
+            "examples"
+          ],
+          "aliases": [],
+          "body": "pages/example-late-order-complaint.md"
+        }
+      ],
+      "expect": "waiting"
+    },
+    {
+      "do": "health_check",
+      "by": "jon",
+      "findings": [
+        {
+          "kind": "contradiction",
+          "page": "Refund questions customers ask",
+          "other": "Refund policy",
+          "message": "This page tells customers they have 14 days to ask for a refund. The refund policy says 30 days."
+        }
+      ]
+    }
+  ]
+}

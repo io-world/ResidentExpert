@@ -209,6 +209,7 @@ def test_me_names_the_team(site):
     client, auth, _model = site
     me = As(client, auth, "rita").get("/api/me").json()
     assert me["team"] == "Support" and me["connection"] == "support-expert"
+    assert me["sample"] == ""  # a real expert, not one filled from a sample pack
 
 
 def test_lint_through_the_api(site):

@@ -23,6 +23,7 @@ from .auth import Caller, KeycloakVerifier, PermissionDenied, caller_from_claims
 from .config import Settings
 from .model import build_model
 from .ready import announce_when_ready
+from .sample import load_sample, loaded_pack
 from .service import NotAllowed, WikiService
 from .state import State
 from .web_api import WebAPI
@@ -267,6 +268,19 @@ def start_lint_timer(service: WikiService, every_seconds: float = 600.0) -> thre
     return thread
 
 
+def load_sample_if_asked(service: WikiService, settings: Settings) -> None:
+    """Fill an empty expert from the sample pack named in the settings, if there is one."""
+    if not settings.sample_dir:
+        return
+    try:
+        if load_sample(service, settings.sample_dir, settings.data_dir):
+            print(f"Loaded the {settings.sample} sample: people, pages and their history.",
+                  flush=True)
+    except Exception as error:  # a bad pack must not stop the expert from starting
+        logging.getLogger("resident_expert.sample").error("The sample did not load: %s", error)
+        print(f"The sample did not load: {error}", flush=True)
+
+
 def build_app(settings: Settings | None = None, token_verifier: Any = None,
               service: WikiService | None = None, web_auth: Any = None):
     settings = settings or Settings()
@@ -281,7 +295,7 @@ def build_app(settings: Settings | None = None, token_verifier: Any = None,
             issuer_url=settings.issuer_url, internal_issuer_url=settings.internal_issuer_url,
         )
     mcp = build_mcp(service, settings, token_verifier)
-    allowed = os.environ.get("RE_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*").split(",")
+    allowed = os.environ.get("RESIDENTEXPERT_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*").split(",")
     app = mcp.streamable_http_app(
         stateless_http=True,
         json_response=True,
@@ -294,7 +308,7 @@ def build_app(settings: Settings | None = None, token_verifier: Any = None,
     # The web API and the built React app are served by the same app, beside the MCP endpoint.
     app.router.routes.extend(
         WebAPI(service, web_auth, settings.web_dist_dir, settings.team_name,
-               settings.connection_name).routes())
+               settings.connection_name, sample=loaded_pack(settings.data_dir)).routes())
     return app
 
 
@@ -304,6 +318,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = Settings()
     service = build_service(settings)
+    load_sample_if_asked(service, settings)
     announce_when_ready(settings)
     start_lint_timer(service)
     uvicorn.run(build_app(settings, service=service), host=settings.host, port=settings.port)

@@ -38,17 +38,19 @@ cd frontend && npm install && npm run build
 cd frontend && npm run dev
 
 # Run everything. Use start.sh, not docker compose by hand: it checks .env first.
-./start.sh
+./start.sh            # a blank expert: no pages, only the first admin
+./start.sh sample     # the sample pack: five made-up people and written knowledge
 
-# Start again from empty (needed after editing keycloak/realm.json or RE_TEST_PASSWORD)
+# Start again from empty (needed after editing keycloak/realm.json or a password line)
 ./start.sh fresh
+./start.sh sample fresh
 
 # Why did the server refuse a token?
 docker compose logs wiki
 ```
 
 There is one way to run it, and no separate private mode: the address comes from
-`RE_HOST_NAME` in `.env` (`localhost` to try it on one machine), and Caddy serves the web pages
+`RESIDENTEXPERT_HOST_NAME` in `.env` (`localhost` to try it on one machine), and Caddy serves the web pages
 at `https://<that name>` and Keycloak sign-in at `https://<that name>:8443`. Keycloak's admin
 console is at http://localhost:8080/admin on the machine running Docker. The expert has to be
 on HTTPS: the Claude desktop app will not start a sign-in over plain http.
@@ -133,24 +135,31 @@ maps each one to its engineering term and to git.
 
 - **`.env` and `.mcp.json` are created by the owner by hand,** from `.env.example` and
   `mcp-config-example.json`. A remote Claude session can't write them.
-- **There are no passwords in the repository.** `keycloak/realm.json` is a template. At each
-  start, `realm_setup.py` fills in the address and the owner's `RE_TEST_PASSWORD` from `.env`.
-  Don't print that password in replies, and never put one back in `realm.json`.
+- **There are no people and no passwords in the repository.** `keycloak/realm.json` is a
+  template. At each start, `realm_setup.py` fills in the address and the first admin from
+  `.env`, and with a sample, the sample people. Don't print those passwords in replies, and
+  never put one in `realm.json`.
+- **The product and the sample are separate.** A blank expert has no pages and one person. The
+  five people (maria, jon, sam, rita, ada) and their knowledge live in `samples/support/` and
+  load only with `./start.sh sample`, through the real propose, publish and verify steps
+  (`sample.py`). Never put sample content or sample people in the product's own code.
 - **Keycloak reads `realm.json` only into an empty database.**
 - **The default model is a stub.** It files each source as one page and rates everything Low.
-  Real ingest needs `RE_MODEL_PROVIDER=anthropic` and a key.
+  Real ingest needs `RESIDENTEXPERT_MODEL_PROVIDER=anthropic` and a key.
 - **Lint's code checks live in `lint.py` and make no model calls.** The AI checks are asked of
   the model in `service.py` and are optional: a model without a `lint` method runs code checks only.
 - **People keep personal wikis that use the words wiki, brain, ingest, query, and lint.** This
   product avoids all five in anything a user or an AI client sees, so a client holding both
   can tell them apart. Never use a personal wiki skill (`wiki-ingest`, `wiki-query`, `wiki-lint`)
   in this folder, and never read or write outside it.
-- **Each expert is addressed by its team's name.** `RE_TEAM_NAME` (default Support) sets the
+- **Each expert is addressed by its team's name.** `RESIDENTEXPERT_TEAM_NAME` (default Support) sets the
   name shown in the web app and the AI client connection name (`support-expert`).
 - **The web app has no Propose page.** Proposing is done from an AI client. Do not add one back.
-- **Signing in through Keycloak is proven** from the web pages and from Claude Code in
-  Terminal (2026-12-06). The loop (propose, verify, hold, publish) ran live the same day;
-  rejecting has not been tried live yet. See `docs/STATUS.md`.
+- **Signing in through Keycloak is proven** from the web pages, from the Claude desktop app,
+  and from Claude Code in Terminal (2026-12-06). The loop (propose, verify, wait, publish) ran
+  live the same day; rejecting has not been tried live yet. See `docs/STATUS.md`.
+- **The owner sometimes works in a second Claude session on his own computer.** Before
+  overwriting a file there, check it has not changed since you last read it.
 
 ## Current focus
 

@@ -71,6 +71,12 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10">
+        {me.sample && (
+          <p className="mb-6 rounded-md border border-held/30 bg-held-tint px-4 py-2 text-[0.9375rem]">
+            <strong>Sample data.</strong> Every person, page and source here is made up, to show how
+            ResidentExpert works. Start without <code>sample</code> for a blank expert.
+          </p>
+        )}
         {children}
         <p className="mt-12 md:hidden">
           <Button tone="plain" onClick={signOut}>Sign out</Button>

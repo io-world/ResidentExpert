@@ -1,5 +1,5 @@
 # Serves the expert and Keycloak's sign-in pages over HTTPS, at the name set by
-# RE_HOST_NAME in .env. Caddy makes its own local certificate authority, kept in
+# RESIDENTEXPERT_HOST_NAME in .env. Caddy makes its own local certificate authority, kept in
 # caddy/data. Each machine that connects has to be told to trust it once (see
 # the README).
 {
@@ -8,13 +8,13 @@
 }
 
 # The expert: web app and AI clients.
-https://{$RE_HOST_NAME} {
+https://{$RESIDENTEXPERT_HOST_NAME} {
 	tls internal
 	reverse_proxy wiki:8000
 }
 
 # Keycloak sign-in pages.
-https://{$RE_HOST_NAME}:8443 {
+https://{$RESIDENTEXPERT_HOST_NAME}:8443 {
 	tls internal
 
 	# The admin console and its API are not served here. They are reachable only

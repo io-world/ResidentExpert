@@ -18,6 +18,8 @@ export interface Me {
   team: string;
   /** The name an AI client lists this expert under, for example "support-expert". */
   connection: string;
+  /** The sample pack this expert was filled from, or "" for a real one. */
+  sample: string;
 }
 
 export interface HomeSummary {

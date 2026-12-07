@@ -12,7 +12,7 @@ to install per skill.
 | Where | What you do there |
 |---|---|
 | **Your AI client** | Ask questions, propose sources, and (if you like) review and publish by chat |
-| **The web app** (`https://<your name>`, the name in `RE_HOST_NAME`) | Read the pages, track your proposals, check each other's changes under **Review** (publish or reject what is waiting, verify what went live unverified), change settings, read the audit trail |
+| **The web app** (`https://<your name>`, the name in `RESIDENTEXPERT_HOST_NAME`) | Read the pages, track your proposals, check each other's changes under **Review** (publish or reject what is waiting, verify what went live unverified), change settings, read the audit trail |
 
 Proposing is done from the AI client only. The web app has no Propose page.
 
@@ -25,7 +25,7 @@ Proposing is done from the AI client only. The web app has no Propose page.
 4. Your machine trusts the certificate (step 3 in the README). The Claude app needs this.
 5. `https://<your name>` shows the sign-in page, with no certificate warning.
 
-This guide writes the address as `https://localhost`. If your `RE_HOST_NAME` is something else,
+This guide writes the address as `https://localhost`. If your `RESIDENTEXPERT_HOST_NAME` is something else,
 use that name wherever `localhost` appears.
 
 ## Step 1: Add the server to Claude Code
@@ -42,7 +42,7 @@ cp mcp-config-example.json .mcp.json
 ```
 
 The connection in that file is named `support-expert`: the team's name plus `-expert`. The
-team name comes from `RE_TEAM_NAME` in `.env` (Support by default). If you change the team
+team name comes from `RESIDENTEXPERT_TEAM_NAME` in `.env` (Support by default). If you change the team
 name, rename the connection in `.mcp.json` to match.
 
 The file tells Claude Code four things: the server's address (`https://localhost/mcp`),
@@ -67,9 +67,9 @@ In Terminal the same thing is: `cd ResidentExpert`, then `claude`, then approve.
 
 1. Click **Connect** on the `support-expert` card, or type `/mcp` in the message box and choose
    `support-expert`.
-2. Your browser opens the Keycloak sign-in page. Sign in as a test user, for example **maria**.
-   The test people and their groups are listed in the README. They all use the password on
-   your `RE_TEST_PASSWORD` line in `.env`.
+2. Your browser opens the Keycloak sign-in page. Sign in as one of the sample people, for example
+   **maria**. They are listed in the README, and they all use the password on your
+   `RESIDENTEXPERT_SAMPLE_PASSWORD` line in `.env`.
 3. The browser says you can close the tab. Back in the session the server shows as connected.
 
 Claude itself cannot start the sign-in. If you ask it to connect, it will tell you to do the
@@ -129,7 +129,7 @@ because it shows the changes beside the source.
    to my proposals?" Each one is waiting, live (verified or unverified), rejected, or withdrawn.
 
 With the default settings the server uses a stand-in model that files each source as one page
-and rates everything Low. For real drafting and rating, set `RE_MODEL_PROVIDER=anthropic` and
+and rates everything Low. For real drafting and rating, set `RESIDENTEXPERT_MODEL_PROVIDER=anthropic` and
 `ANTHROPIC_API_KEY` in `.env` and restart.
 
 ## Switching users in Claude Code
@@ -160,12 +160,12 @@ tools.
 | Sign-in shows "Invalid parameter: redirect_uri" | The address changed and the old data was kept, or Docker was started by hand on top of an older setup | `./start.sh fresh` |
 | The browser shows a Keycloak error about the redirect or client | The app name or port in `.mcp.json` was changed | Copy the example file again |
 | You sign in at Keycloak, then the client says it couldn't sign in. Keycloak's log says "Offline tokens not allowed" | Keycloak is still running an older setup without the stay-signed-in role | `./start.sh fresh` |
-| You changed `realm.json` or `RE_TEST_PASSWORD` and nothing changed. Keycloak's log says "Realm already exists. Import skipped" | Keycloak reads its setup only into an empty database | `./start.sh fresh`. This also clears the pages |
-| Keycloak says the user name or password is wrong | The password is the one on your `RE_TEST_PASSWORD` line as it was at the last fresh start. Or the browser filled in an old saved one | Type it by hand. If you changed the line since, run `./start.sh fresh` |
-| Keycloak's own Account page says "Something went wrong" | A known fault in the test users. ResidentExpert does not use that page | Go to the web app instead |
+| You changed `realm.json` or a password line and nothing changed. Keycloak's log says "Realm already exists. Import skipped" | Keycloak reads its setup only into an empty database | Add `fresh` when you start. This also clears the pages |
+| Keycloak says the user name or password is wrong | The password is the one in `.env` as it was at the last fresh start: `RESIDENTEXPERT_SAMPLE_PASSWORD` for the sample people, `RESIDENTEXPERT_FIRST_ADMIN_PASSWORD` for the first admin. Or the browser filled in an old saved one | Type it by hand. If you changed the line since, start again with `fresh` |
+| Keycloak's own Account page says "Something went wrong" | A known fault in people loaded at start. ResidentExpert does not use that page | Go to the web app instead |
 | Signed in, but every request is refused | The token was not accepted | Run `docker compose logs wiki` and look for `token refused` |
 | "You don't have permission" | The user's group doesn't allow it | Add them to the right group in Keycloak, then sign in again |
-| Test people or groups look out of date | Keycloak reads its setup only into an empty database | `./start.sh fresh` |
+| People or groups look out of date | Keycloak reads its setup only into an empty database | `./start.sh fresh` |
 
 If it fails in a way this table doesn't cover, the two log commands to start with are
 `docker compose logs wiki` and `docker compose logs keycloak`. The problems met so far, with
