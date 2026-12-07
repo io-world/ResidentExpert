@@ -58,6 +58,14 @@ second page, if any>", "message": "<one or two plain sentences saying what is wr
 Report only what you are confident of. An empty list is a good answer."""
 
 
+# What each model call is for. Shown on the report page, so these are in users' words.
+PURPOSE_PICK = "Finding related pages"
+PURPOSE_WRITE = "Writing page changes"
+PURPOSE_RATE = "Rating a change"
+PURPOSE_HEALTH = "Health check"
+PURPOSES = (PURPOSE_PICK, PURPOSE_WRITE, PURPOSE_RATE, PURPOSE_HEALTH)
+
+
 def _parse_json(text: str) -> dict[str, Any]:
     match = re.search(r"\{.*\}", text, re.S)
     if not match:
@@ -116,20 +124,37 @@ class AnthropicModel:
         self._client = anthropic.Anthropic(**kwargs)
         self._model = model
         self.label = model
+        # Set by the service. Called after every model call with the purpose and the
+        # tokens the provider reports, so the report page can show what was spent.
+        self.on_usage: Any = None
 
-    def _ask(self, system: str, user: str, max_tokens: int = 8000) -> dict[str, Any]:
+    def _ask(self, system: str, user: str, max_tokens: int = 8000,
+             purpose: str = "Other") -> dict[str, Any]:
         reply = self._client.messages.create(
             model=self._model,
             max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": user}],
         )
+        self._report_usage(purpose, getattr(reply, "usage", None))
         text = "".join(block.text for block in reply.content if block.type == "text")
         return _parse_json(text)
 
+    def _report_usage(self, purpose: str, usage: Any) -> None:
+        """Pass the provider's own token counts on. Counting must never break a model call."""
+        if usage is None or not callable(self.on_usage):
+            return
+        try:
+            # Text read from the provider's cache is still text the model read, so count it.
+            read = sum(int(getattr(usage, name, 0) or 0) for name in (
+                "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+            self.on_usage(purpose, self._model, read, int(getattr(usage, "output_tokens", 0) or 0))
+        except Exception:
+            pass
+
     def pick_pages(self, index: str, source: str) -> list[str]:
         data = self._ask(PICK_SYSTEM, f"<index>\n{index}\n</index>\n\n<source>\n{source}\n</source>",
-                         max_tokens=1000)
+                         max_tokens=1000, purpose=PURPOSE_PICK)
         return [str(i) for i in data.get("page_ids", [])]
 
     def ingest(self, schema, index, related, title, source):
@@ -139,14 +164,15 @@ class AnthropicModel:
         user = (f"<schema>\n{schema}\n</schema>\n\n<index>\n{index}\n</index>\n\n"
                 f"<existing_pages>\n{pages}\n</existing_pages>\n\n"
                 f"<source title=\"{title}\">\n{source}\n</source>")
-        return list(self._ask(INGEST_SYSTEM, user).get("changes", []))
+        return list(self._ask(INGEST_SYSTEM, user, purpose=PURPOSE_WRITE).get("changes", []))
 
     def rate(self, rubric, changes):
         shown = "\n\n".join(
             f"<page path=\"{c['path']}\">\n<before>\n{c.get('old_body', '')}\n</before>\n"
             f"<after>\n{c['body']}\n</after>\n</page>" for c in changes
         )
-        data = self._ask(RATE_SYSTEM.format(rubric=rubric), shown, max_tokens=500)
+        data = self._ask(RATE_SYSTEM.format(rubric=rubric), shown, max_tokens=500,
+                         purpose=PURPOSE_RATE)
         rating = str(data.get("rating", "High")).capitalize()
         if rating not in ("Low", "Medium", "High"):
             rating = "High"
@@ -158,7 +184,8 @@ class AnthropicModel:
             f"<page path=\"{p['path']}\" type=\"{p['type']}\" title=\"{p['title']}\">\n"
             f"{p['body']}\n</page>" for p in pages
         )
-        data = self._ask(LINT_SYSTEM, f"<schema>\n{schema}\n</schema>\n\n{shown}", max_tokens=4000)
+        data = self._ask(LINT_SYSTEM, f"<schema>\n{schema}\n</schema>\n\n{shown}", max_tokens=4000,
+                         purpose=PURPOSE_HEALTH)
         return [f for f in data.get("findings", []) if isinstance(f, dict)]
 
 

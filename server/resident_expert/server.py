@@ -29,15 +29,37 @@ from .web_api import WebAPI
 from .web_auth import WebAuth
 from .wiki_repo import WikiRepo
 
-INSTRUCTIONS = """ResidentExpert is the governed knowledge of one business unit.
+INSTRUCTIONS = """This is {team}'s expert: the knowledge the {team} team has agreed on, checked by a
+second person where it matters. It is a ResidentExpert, shared by the whole team.
 
-Start with wiki_index, then list_pages and read_page to answer questions. Every page comes
-back labeled verified or unverified: say so when you rely on an unverified page. Pass
-verified_only=true when the answer will reach a customer.
+It is separate from any personal notes, personal wiki, or "brain" the user keeps. Use these
+tools when the user asks {team}, proposes something to {team}, or names the team's expert.
+Never put the user's personal notes here unless they ask to propose them, and never copy this
+team's pages into the user's personal notes.
 
-To add knowledge, call propose with a title and the source text. The server writes the page
-changes, checks them, and either publishes them or holds them for a second person. Approvers
-use approval_list, review, publish and reject, and unverified_list and verify."""
+Ask: to answer a question from {team}, start with page_index, then list_pages and read_page.
+Every page comes back labeled verified or unverified: say so when you rely on an unverified
+page. Pass verified_only=true when the answer will reach a customer.
+
+Propose: to add knowledge, call propose with a title and the source text. The server writes
+the page changes, checks them, and says whether they are live or waiting.
+
+The words, used the same way everywhere:
+- A proposal is waiting (not live, nobody can read it yet), live, rejected, or withdrawn.
+- A live page is verified (a second person has checked it) or unverified (not yet).
+- Every change gets a second person once: before it goes live (publish or reject a waiting
+  change; it goes live verified) or after (verify a live, unverified page). The review level
+  decides which. Say "waiting" and "live", not "held", "pending" or "approved".
+
+To check (approvers): approval_list shows what is waiting, with review, publish and reject;
+unverified_list shows live pages nobody has checked, with verify.
+
+Health check: approvers and admins use health_check_findings and run_health_check."""
+
+
+# The sign-in scope an AI client must ask for. What a person may do comes from their
+# roles, never from scopes; this only keeps the sign-in request one Keycloak accepts.
+SIGN_IN_SCOPES = ("openid",)
 
 
 class TokenVerifier:
@@ -74,13 +96,18 @@ def build_service(settings: Settings) -> WikiService:
 
 def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> MCPServer:
     mcp = MCPServer(
-        name="ResidentExpert",
-        instructions=INSTRUCTIONS,
+        name=settings.connection_name,
+        instructions=INSTRUCTIONS.format(team=settings.team_name),
         token_verifier=token_verifier,
         auth=AuthSettings(
             issuer_url=settings.issuer_url,
             resource_server_url=settings.resource_url,
             validate_token_resource=True,
+            # Tell AI clients exactly which sign-in scope to ask for. Without this they
+            # fall back to asking for every scope Keycloak advertises, including two
+            # (service_account, kc-admin-api) that Keycloak refuses to a person's login,
+            # and the sign-in fails before the login page appears.
+            required_scopes=list(SIGN_IN_SCOPES),
         ),
     )
 
@@ -103,13 +130,15 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
         return run(lambda: service.whoami(caller()))
 
     @mcp.tool()
-    def wiki_index() -> dict[str, Any]:
-        """Show the wiki's folders and how many pages each holds. Call this first."""
+    def page_index() -> dict[str, Any]:
+        """Ask: show the team's page folders and how many pages each holds. Call this first
+        when answering a question from the team's expert."""
         return run(lambda: service.wiki_index(caller()))
 
     @mcp.tool()
     def list_pages(page_type: str = "", verified_only: bool = False) -> Any:
-        """List pages with their one-line descriptions and verified or unverified status.
+        """Ask: list the team's pages with their one-line descriptions and verified or
+        unverified status.
 
         page_type narrows to one type (entity, concept, procedure, decision, source).
         verified_only leaves out pages no second person has checked."""
@@ -117,28 +146,30 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
 
     @mcp.tool()
     def read_page(path: str, verified_only: bool = False) -> dict[str, Any]:
-        """Read one page by its path, with its sources and verified or unverified status."""
+        """Ask: read one of the team's pages by its path, with its sources and verified or
+        unverified status."""
         return run(lambda: service.read_page(caller(), path, verified_only))
 
     @mcp.tool()
     def propose(title: str, source_text: str) -> dict[str, Any]:
-        """Submit a source or correction. The server drafts the page changes, checks them,
+        """Propose: hand the team's expert a source or correction. The server drafts the page changes, checks them,
         and tells you whether they went live or are waiting for a second person."""
         return run(lambda: service.propose(caller(), title, source_text))
 
     @mcp.tool()
     def my_proposals() -> Any:
-        """List your own proposals and where each one stands."""
+        """List your own proposals: waiting, live (with whether its pages are verified),
+        rejected, or withdrawn."""
         return run(lambda: service.my_proposals(caller()))
 
     @mcp.tool()
     def withdraw(proposal_id: int) -> dict[str, Any]:
-        """Withdraw one of your own proposals that is still waiting for approval."""
+        """Withdraw one of your own proposals that is still waiting."""
         return run(lambda: service.withdraw(caller(), proposal_id))
 
     @mcp.tool()
     def approval_list() -> Any:
-        """Approvers: list the proposals waiting for a second person."""
+        """Approvers: list the proposals waiting to go live."""
         return run(lambda: service.approval_list(caller()))
 
     @mcp.tool()
@@ -149,12 +180,13 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
 
     @mcp.tool()
     def publish(proposal_id: int) -> dict[str, Any]:
-        """Approvers: publish a proposal you have reviewed. You cannot publish your own."""
+        """Approvers: publish a waiting proposal you have reviewed. It goes live verified.
+        You cannot publish your own."""
         return run(lambda: service.publish(caller(), proposal_id))
 
     @mcp.tool()
     def reject(proposal_id: int, reason: str) -> dict[str, Any]:
-        """Approvers: reject a proposal, with a reason."""
+        """Approvers: reject a waiting proposal, with a reason. It never goes live."""
         return run(lambda: service.reject(caller(), proposal_id, reason))
 
     @mcp.tool()
@@ -176,8 +208,9 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
     def update_setting(key: str, value: Any) -> dict[str, Any]:
         """Admins: change one setting. Keys: review_before_publishing (true/false),
         review_level (cautious, balanced, flexible), critical_types, watch_words,
-        max_pages_touched, rubric_prompt, quick_lint (true/false), deep_lint_schedule
-        (off, daily, weekly, monthly), stale_after_days."""
+        max_pages_touched, rubric_prompt, quick_lint (the quick health check, true/false),
+        deep_lint_schedule (how often the full health check runs: off, daily, weekly,
+        monthly), stale_after_days."""
         return run(lambda: service.update_setting(caller(), key, value))
 
     @mcp.tool()
@@ -186,25 +219,26 @@ def build_mcp(service: WikiService, settings: Settings, token_verifier: Any) -> 
         return run(lambda: service.audit_trail(caller(), limit))
 
     @mcp.tool()
-    def lint_findings() -> dict[str, Any]:
-        """Approvers and admins: what lint has found, when quick and deep lint last ran,
-        and which unverified pages to check first."""
+    def health_check_findings() -> dict[str, Any]:
+        """Approvers and admins: what the health check has found, when the quick and full
+        health checks last ran, and which unverified pages to check first."""
         return run(lambda: service.lint_report(caller()))
 
     @mcp.tool()
-    def run_lint() -> dict[str, Any]:
-        """Approvers and admins: run deep lint across the whole wiki now. Quick lint runs
-        by itself after each publish."""
+    def run_health_check() -> dict[str, Any]:
+        """Approvers and admins: run a full health check across every page now. The quick
+        health check runs by itself after each publish."""
         return run(lambda: service.run_lint(caller()))
 
     @mcp.tool()
     def dismiss_finding(finding_id: int, reason: str) -> dict[str, Any]:
-        """Approvers: mark a lint finding as not a problem. A reason is required."""
+        """Approvers: mark a health check finding as not a problem. A reason is required."""
         return run(lambda: service.dismiss_finding(caller(), finding_id, reason))
 
     @mcp.tool()
     def run_log(limit: int = 50) -> dict[str, Any]:
-        """Approvers and admins: when the server last ran ingest and lint, and what came out."""
+        """Approvers and admins: when the server last ran ingest and the health check, and what
+        came out."""
         return run(lambda: service.run_log(caller(), limit))
 
     return mcp
@@ -258,7 +292,9 @@ def build_app(settings: Settings | None = None, token_verifier: Any = None,
         ),
     )
     # The web API and the built React app are served by the same app, beside the MCP endpoint.
-    app.router.routes.extend(WebAPI(service, web_auth, settings.web_dist_dir).routes())
+    app.router.routes.extend(
+        WebAPI(service, web_auth, settings.web_dist_dir, settings.team_name,
+               settings.connection_name).routes())
     return app
 
 

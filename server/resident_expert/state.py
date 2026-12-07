@@ -93,6 +93,15 @@ CREATE TABLE IF NOT EXISTS skill_runs (
     outcome TEXT NOT NULL,
     duration_ms INTEGER NOT NULL
 );
+-- One row per call to the AI model, with the tokens the provider reported.
+CREATE TABLE IF NOT EXISTS token_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL
+);
 -- What lint found. A finding stays open until a later run no longer sees it,
 -- or an approver dismisses it.
 CREATE TABLE IF NOT EXISTS lint_findings (
@@ -190,6 +199,41 @@ class State:
                 (skill, mode),
             ).fetchone()
         return {**dict(row), "ok": bool(row["ok"])} if row else None
+
+    # -- token usage ---------------------------------------------------
+
+    def add_token_usage(self, purpose: str, model: str, input_tokens: int,
+                        output_tokens: int) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO token_usage(at, purpose, model, input_tokens, output_tokens) "
+                "VALUES(?,?,?,?,?)", (now(), purpose, model, input_tokens, output_tokens))
+            self._db.commit()
+
+    def token_totals(self, since: str = "") -> dict[str, int]:
+        """Calls and tokens since a moment (an ISO time). Empty means all time."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens),0) AS input_tokens, "
+                "COALESCE(SUM(output_tokens),0) AS output_tokens FROM token_usage WHERE at >= ?",
+                (since,)).fetchone()
+        return dict(row)
+
+    def token_groups(self, column: str, since: str = "") -> list[dict[str, Any]]:
+        """Totals grouped by purpose, model, or day."""
+        expr = {"purpose": "purpose", "model": "model", "day": "substr(at, 1, 10)"}[column]
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT {expr} AS name, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, "
+                f"SUM(output_tokens) AS output_tokens FROM token_usage WHERE at >= ? "
+                f"GROUP BY {expr} ORDER BY name", (since,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def count_proposals(self) -> dict[str, int]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT status, COUNT(*) AS n FROM proposals GROUP BY status").fetchall()
+        return {r["status"]: r["n"] for r in rows}
 
     # -- lint findings -------------------------------------------------
 

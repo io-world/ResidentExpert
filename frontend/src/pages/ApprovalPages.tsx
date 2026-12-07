@@ -4,14 +4,37 @@ import { useLoad } from "../auth";
 import { Link, useRouter } from "../router";
 import { Button, Empty, Loading, Notice, PageTitle, Tag, when } from "../components/ui";
 
-export function ApprovalListPage() {
+/**
+ * One place for an approver's one job: read what a colleague wrote and say whether it is right.
+ * The review level decides when that happens. A waiting change is read before it goes live;
+ * an unverified page is read after. The two sections are the same job at two moments.
+ */
+export function ReviewListPage() {
+  return (
+    <>
+      <PageTitle>Review</PageTitle>
+      <p className="mb-8 max-w-[70ch] text-muted">
+        Every change gets a second person once. Changes that matter more wait here until you
+        publish or reject them. The rest went live straight away, unverified, and wait for you to
+        verify them. The review level decides which is which.
+      </p>
+      <WaitingSection />
+      <UnverifiedSection />
+    </>
+  );
+}
+
+function WaitingSection() {
   const { data, error } = useLoad(api.approvals);
   if (!data) return <Loading error={error} />;
 
   return (
-    <>
-      <PageTitle>Approval list</PageTitle>
-      {data.proposals.length === 0 && <Empty>Nothing is waiting for approval.</Empty>}
+    <section className="mb-10">
+      <h2 className="mb-1 text-xl font-bold">Waiting to go live ({data.proposals.length})</h2>
+      <p className="mb-3 max-w-[70ch] text-muted">
+        Nobody can read these yet. Publish one and it goes live verified; reject it and it never goes live.
+      </p>
+      {data.proposals.length === 0 && <Empty>Nothing is waiting.</Empty>}
       <ul className="divide-y divide-rule">
         {data.proposals.map((proposal) => (
           <li key={proposal.proposal_id} className="py-4">
@@ -28,12 +51,12 @@ export function ApprovalListPage() {
               {proposal.pages === 1 ? "1 page" : `${proposal.pages} pages`}.
             </p>
             <p>
-              Held because: {proposal.rules_fired.join("; ") || `rated ${proposal.rating}`}
+              Waiting because: {proposal.rules_fired.join("; ") || `rated ${proposal.rating}`}
             </p>
           </li>
         ))}
       </ul>
-    </>
+    </section>
   );
 }
 
@@ -82,7 +105,7 @@ export function ReviewPage({ id }: { id: number }) {
     setBusy(true);
     setProblem(null);
     api.publish(id).then((outcome) => {
-      if (outcome.status === "published") navigate("/approvals");
+      if (outcome.status === "live_verified") navigate("/review");
       else {
         setBusy(false);
         reload(); // the redrafted change comes back marked "changed since review"
@@ -93,7 +116,7 @@ export function ReviewPage({ id }: { id: number }) {
     event.preventDefault();
     setBusy(true);
     setProblem(null);
-    api.reject(id, reason).then(() => navigate("/approvals"), fail);
+    api.reject(id, reason).then(() => navigate("/review"), fail);
   };
 
   const reasons = [...view.rules_fired];
@@ -102,20 +125,20 @@ export function ReviewPage({ id }: { id: number }) {
   return (
     <>
       <p className="mb-3">
-        <Link to="/approvals" className="text-brand underline">Approval list</Link>
+        <Link to="/review" className="text-brand underline">Review</Link>
       </p>
       <PageTitle>{view.title}</PageTitle>
       {problem && <Notice tone="bad">{problem}</Notice>}
       {view.changed_since_review && (
         <Notice tone="bad">
-          The wiki changed after this was drafted, and the redrafted change is different. Review it
+          Pages changed after this was drafted, and the redrafted change is different. Review it
           again before publishing.
         </Notice>
       )}
       <p className="mb-1 text-muted">Proposed by {view.proposed_by}.</p>
-      <h2 className="mb-1 mt-5 font-bold">Why it was held</h2>
+      <h2 className="mb-1 mt-5 font-bold">Why it is waiting</h2>
       <ul className="mb-8 list-disc pl-5">
-        {(reasons.length ? reasons : ["The review level holds this change."]).map((line) => (
+        {(reasons.length ? reasons : ["The review level makes this change wait for a second person."]).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
@@ -128,7 +151,7 @@ export function ReviewPage({ id }: { id: number }) {
           </div>
         </section>
         <section>
-          <h2 className="mb-2 font-bold">Changes to the wiki</h2>
+          <h2 className="mb-2 font-bold">Changes to the pages</h2>
           {view.changes.map((change) => (
             <div key={change.path} className="mb-5 border border-rule bg-surface px-5 py-4">
               <p className="mb-1 flex flex-wrap items-baseline gap-x-2">
@@ -150,6 +173,7 @@ export function ReviewPage({ id }: { id: number }) {
       ) : (
         <div className="mt-8 border-t border-rule pt-6">
           <Button onClick={publish} disabled={busy}>Publish</Button>
+          <p className="mt-2 text-muted">It goes live verified, with your name on it.</p>
           <form onSubmit={reject} className="mt-6 max-w-xl">
             <label htmlFor="reason" className="mb-1 block font-bold">Or reject, with a reason</label>
             <input
@@ -164,7 +188,7 @@ export function ReviewPage({ id }: { id: number }) {
   );
 }
 
-export function UnverifiedPage() {
+function UnverifiedSection() {
   const { data, error, reload } = useLoad(api.unverified);
   const [problem, setProblem] = useState<string | null>(null);
   if (!data) return <Loading error={error} />;
@@ -173,18 +197,18 @@ export function UnverifiedPage() {
     api.verify(path).then(reload, (failure: Error) => setProblem(failure.message));
 
   return (
-    <>
-      <PageTitle>Unverified pages</PageTitle>
-      <p className="mb-6 max-w-[70ch] text-muted">
-        These pages have live content no second person has checked. Read a page before you verify it.
+    <section>
+      <h2 className="mb-1 text-xl font-bold">Live, unverified ({data.pages.length})</h2>
+      <p className="mb-3 max-w-[70ch] text-muted">
+        Anyone can already read these, marked unverified. Read a page before you verify it.
       </p>
       {problem && <Notice tone="bad">{problem}</Notice>}
-      {data.pages.length === 0 && <Empty>Every page has been verified.</Empty>}
+      {data.pages.length === 0 && <Empty>Every live page is verified.</Empty>}
       <ul className="space-y-2">
         {data.pages.map((page) => (
           <li key={page.path} className="margin-unverified flex flex-wrap items-center justify-between gap-x-6 gap-y-2 bg-surface py-3 pl-4 pr-3">
             <div>
-              <Link to={`/wiki/page?path=${encodeURIComponent(page.path)}`} className="font-serif text-lg font-semibold text-brand-deep underline">
+              <Link to={`/pages/read?path=${encodeURIComponent(page.path)}`} className="font-serif text-lg font-semibold text-brand-deep underline">
                 {page.title}
               </Link>
               <p className="text-muted">{page.type} page, updated {page.updated}</p>
@@ -197,6 +221,6 @@ export function UnverifiedPage() {
           </li>
         ))}
       </ul>
-    </>
+    </section>
   );
 }

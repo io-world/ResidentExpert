@@ -4,7 +4,7 @@ import { useLoad } from "../auth";
 import { Link, useRouter } from "../router";
 import { Empty, Loading, marginClass, PageTitle, StatusWord, Tag } from "../components/ui";
 
-const pageLink = (path: string) => `/wiki/page?path=${encodeURIComponent(path)}`;
+const pageLink = (path: string) => `/pages/read?path=${encodeURIComponent(path)}`;
 
 export function WikiPage() {
   const { data, error } = useLoad(api.pages);
@@ -13,9 +13,9 @@ export function WikiPage() {
 
   return (
     <>
-      <PageTitle>Wiki</PageTitle>
+      <PageTitle>Pages</PageTitle>
       {data.pages.length === 0 && (
-        <Empty>The wiki has no pages yet. They appear here as soon as a proposal is published.</Empty>
+        <Empty>There are no pages yet. They appear here as soon as a proposal goes live.</Empty>
       )}
       {types.map((type) => (
         <section key={type} className="mb-8">
@@ -48,7 +48,7 @@ export function WikiReadPage() {
   return (
     <>
       <p className="mb-3">
-        <Link to="/wiki" className="text-brand underline">Wiki</Link>
+        <Link to="/pages" className="text-brand underline">Pages</Link>
         <span className="text-muted"> / {page.type} pages</span>
       </p>
       <PageTitle>{page.title}</PageTitle>

@@ -20,7 +20,7 @@ export function RunLogPage() {
 
       <h2 className="mb-2 text-xl font-bold">Ingest</h2>
       <p className="mb-3 max-w-[72ch] text-muted">
-        Runs each time someone proposes, and again before publishing if the wiki changed after the
+        Runs each time someone proposes, and again before publishing if pages changed after the
         change was drafted.
       </p>
       {ingest.length === 0 && <Empty>Ingest has not run yet.</Empty>}
@@ -41,25 +41,25 @@ export function RunLogPage() {
         ))}
       </ul>
 
-      <h2 className="mb-2 text-xl font-bold">Lint</h2>
+      <h2 className="mb-2 text-xl font-bold">Health check</h2>
       <p className="mb-3 max-w-[72ch] text-muted">
-        Quick lint runs after each publish. Deep lint runs on the schedule in Settings, or when
-        someone runs it from the Lint page.
+        The quick health check runs after each publish. The full health check runs on the schedule
+        in Settings, or when someone runs it from the Health check page.
       </p>
       {!data.lint_built ? (
         <Empty>
-          Lint is not built yet, so it has never run. When it is, every quick lint and deep lint run
+          The health check is not built yet, so it has never run. When it is, every quick and full run
           will be listed here with what it found.
         </Empty>
       ) : (
         <>
-          {lint.length === 0 && <Empty>Lint has not run yet.</Empty>}
+          {lint.length === 0 && <Empty>The health check has not run yet.</Empty>}
           <ul className="divide-y divide-rule">
             {lint.map((run) => (
               <li key={run.id} className="grid gap-x-6 py-3 sm:grid-cols-[11rem_1fr]">
                 <span className="text-muted">{when(run.at)} UTC</span>
                 <span>
-                  <span className="font-bold capitalize">{run.mode} lint</span>{" "}
+                  <span className="font-bold">{run.mode === "deep" ? "Full" : "Quick"} health check</span>{" "}
                   {run.ok ? <Tag tone="verified">Completed</Tag> : <Tag tone="refused">Failed</Tag>}
                   <span className="block">{run.outcome}</span>
                   <span className="block text-muted">

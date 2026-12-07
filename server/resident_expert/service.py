@@ -18,6 +18,11 @@ from .auth import ADMIN, APPROVER, CONTRIBUTOR, READER, Caller, PermissionDenied
 from .model import Model
 from .pages import UNVERIFIED, Page, new_page_id, page_path, slugify
 from .state import HELD, PUBLISHED, REJECTED, WITHDRAWN, State, now
+
+# The words people and AI clients see for a proposal. The store keeps its own values (held,
+# published); only these words leave the server. A proposal is waiting or live; whether a
+# second person has checked a live page is the separate verified or unverified label.
+PROPOSAL_WORDS = {HELD: "waiting", PUBLISHED: "live", REJECTED: "rejected", WITHDRAWN: "withdrawn"}
 from .wiki_repo import WikiRepo
 
 REVIEW_LEVELS = ("cautious", "balanced", "flexible")
@@ -37,6 +42,9 @@ class WikiService:
         self.repo = repo
         self.state = state
         self.model = model
+        # A model that reports its token use gets told where to send the numbers.
+        if hasattr(model, "on_usage"):
+            model.on_usage = self.state.add_token_usage
         # Processing: one change at a time, each against the wiki as it stands.
         self._processing = threading.Lock()
 
@@ -236,7 +244,7 @@ class WikiService:
 
         return {
             "proposal_id": proposal_id,
-            "status": "waiting_for_approval" if hold else "live_unverified",
+            "status": "waiting" if hold else "live_unverified",
             "why": why,
             "pages": [{"path": c["path"], "action": c["action"]} for c in changes],
             "updates_existing_pages": [c["path"] for c in changes if c["action"] == "update"],
@@ -249,21 +257,23 @@ class WikiService:
               rating: str | None) -> tuple[bool, str]:
         """Decide whether a change is held for a second person, and say why."""
         if not settings["review_before_publishing"]:
-            return False, "Review before publishing is off, so nothing is held."
+            return False, "Review before publishing is off, so nothing waits. It is live and unverified."
 
         always_held = [f for f in fired if f.startswith(
             ("critical page type", "instruction scan", "page type changed"))]
         if caller.can_direct_publish:
             if always_held:
-                return True, "Held even with direct publish: " + "; ".join(always_held)
-            return False, "Published directly by a person with the direct publish permission."
+                return True, "Waiting for a second person even though you can skip the wait: " + "; ".join(always_held)
+            return False, ("Live without waiting, because you can skip the wait. It stays unverified "
+                           "until another approver verifies it.")
 
         if fired:
-            return True, "Held by a rule: " + "; ".join(fired)
+            return True, "Waiting for a second person because of a rule: " + "; ".join(fired)
         level = settings["review_level"]
         if rules.held_by_review_level(rating or "high", level):
-            return True, f"Rated {rating} and the review level is {level}."
-        return False, f"Rated {rating}, which goes live at review level {level}."
+            return True, f"Rated {rating}, which waits for a second person at review level {level}."
+        return False, (f"Rated {rating}, which goes live unverified at review level {level}. "
+                       "An approver verifies it later.")
 
     # ------------------------------------------------------------------
     # Publishing
@@ -371,7 +381,7 @@ class WikiService:
     def _held(self, proposal_id: int) -> dict[str, Any]:
         proposal = self.state.get_proposal(proposal_id)
         if proposal is None or proposal["status"] != HELD:
-            raise NotAllowed(f"Proposal {proposal_id} is not waiting for approval.")
+            raise NotAllowed(f"Proposal {proposal_id} is not waiting to go live.")
         return proposal
 
     def publish(self, caller: Caller, proposal_id: int) -> dict[str, Any]:
@@ -398,7 +408,7 @@ class WikiService:
                     self.state.audit(caller.user_id, caller.name, "publish_blocked_stale",
                                      {"proposal": proposal_id})
                     return {"proposal_id": proposal_id, "status": "changed_since_your_review",
-                            "message": "The wiki changed after this was drafted, and the redrafted "
+                            "message": "Pages changed after this was drafted, and the redrafted "
                                        "change is different. Review it again before publishing."}
 
             self.state.update_proposal(
@@ -408,7 +418,7 @@ class WikiService:
             commit = self._apply(proposal_id, approver=caller)
             self.state.audit(caller.user_id, caller.name, "publish",
                              {"proposal": proposal_id, "commit": commit})
-        return {"proposal_id": proposal_id, "status": "published", "commit": commit}
+        return {"proposal_id": proposal_id, "status": "live_verified", "commit": commit}
 
     def reject(self, caller: Caller, proposal_id: int, reason: str) -> dict[str, Any]:
         caller.require(APPROVER)
@@ -440,9 +450,17 @@ class WikiService:
         for status in (HELD, PUBLISHED, REJECTED, WITHDRAWN):
             for p in self.state.proposals_by_status(status):
                 if p["proposer_id"] == caller.user_id:
-                    mine.append({"proposal_id": p["id"], "title": p["title"], "status": status,
+                    mine.append({"proposal_id": p["id"], "title": p["title"],
+                                 "status": PROPOSAL_WORDS[status],
+                                 "page_status": self._pages_checked(p) if status == PUBLISHED else None,
                                  "decision_reason": p["decision_reason"]})
         return sorted(mine, key=lambda p: p["proposal_id"])
+
+    def _pages_checked(self, proposal: dict[str, Any]) -> str:
+        """For a live proposal: verified once a second person has checked every page it
+        touched, otherwise unverified. Later changes by others can make a page unverified again."""
+        statuses = {self.state.page_status(c["page_id"])["status"] for c in proposal["changes"]}
+        return UNVERIFIED if UNVERIFIED in statuses else "verified"
 
     # ------------------------------------------------------------------
     # Verifying
@@ -512,6 +530,43 @@ class WikiService:
                          {"key": key, "from": old, "to": value})
         return {"key": key, "value": value}
 
+    def report(self, caller: Caller, at: datetime | None = None) -> dict[str, Any]:
+        """The numbers an admin watches: what the AI model has cost in tokens, and where
+        the team's knowledge stands."""
+        if not (caller.has(APPROVER) or caller.has(ADMIN)):
+            raise PermissionDenied("The report needs the approver or admin role.")
+        current = at or datetime.now(timezone.utc)
+        stamp = lambda moment: moment.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+        today = current.replace(hour=0, minute=0, second=0, microsecond=0)
+        periods = [("Today", stamp(today)),
+                   ("Last 7 days", stamp(today - timedelta(days=6))),
+                   ("Last 30 days", stamp(today - timedelta(days=29))),
+                   ("All time", "")]
+        pages = self.repo.list_pages()
+        unverified = sum(1 for p in pages
+                         if self.state.page_status(p.id)["status"] == UNVERIFIED)
+        proposals = self.state.count_proposals()
+        return {
+            "model": str(getattr(self.model, "label", type(self.model).__name__)),
+            "counts_tokens": hasattr(self.model, "on_usage"),
+            "tokens": {
+                "periods": [{"name": name, **self.state.token_totals(since)}
+                            for name, since in periods],
+                "by_purpose": self.state.token_groups("purpose", stamp(today - timedelta(days=29))),
+                "by_model": self.state.token_groups("model"),
+                "by_day": self.state.token_groups("day", stamp(today - timedelta(days=13))),
+            },
+            "knowledge": {
+                "pages": len(pages),
+                "verified": len(pages) - unverified,
+                "unverified": unverified,
+                "waiting": proposals.get(HELD, 0),
+                "live": proposals.get(PUBLISHED, 0),
+                "rejected": proposals.get(REJECTED, 0),
+                "open_findings": len(self.state.open_findings()),
+            },
+        }
+
     def run_log(self, caller: Caller, limit: int = 100) -> dict[str, Any]:
         """When the server ran a skill by itself: every ingest run and every lint run."""
         if not (caller.has(APPROVER) or caller.has(ADMIN)):
@@ -538,7 +593,7 @@ class WikiService:
         except Exception as error:
             self.state.add_skill_run(
                 skill="lint", mode=mode, started_by=started_by, reason=reason,
-                subject="Whole wiki" if mode == "deep" else "Changed pages", model=label,
+                subject="Every page" if mode == "deep" else "Changed pages", model=label,
                 ok=False, outcome=f"Failed: {error}"[:300],
                 duration_ms=int((time.monotonic() - started) * 1000))
             raise
@@ -551,7 +606,7 @@ class WikiService:
             parts.append(result["model_note"])
         self.state.add_skill_run(
             skill="lint", mode=mode, started_by=started_by, reason=reason,
-            subject="Whole wiki" if mode == "deep" else f"{result['pages_checked']} page(s)",
+            subject="Every page" if mode == "deep" else f"{result['pages_checked']} page(s)",
             model=label, ok=True, outcome=(". ".join(parts) + ".")[:300],
             duration_ms=int((time.monotonic() - started) * 1000))
         return result
@@ -576,8 +631,8 @@ class WikiService:
                 self.repo.write_page(page)
                 repairs += fixed
         if repairs:
-            self.repo.publish("Lint: repaired links",
-                              f"Lint repaired {len(repairs)} link(s) whose target had moved")
+            self.repo.publish("Health check: repaired links",
+                              f"The health check repaired {len(repairs)} link(s) whose target had moved")
 
         found: list[lint.Finding] = []
         for page in in_scope:
@@ -628,7 +683,7 @@ class WikiService:
     def run_lint(self, caller: Caller) -> dict[str, Any]:
         """Deep lint, run by hand."""
         if not (caller.has(APPROVER) or caller.has(ADMIN)):
-            raise PermissionDenied("Running lint needs the approver or admin role.")
+            raise PermissionDenied("Running a health check needs the approver or admin role.")
         with self._processing:
             result = self._lint("deep", None, started_by=caller.name, reason="Run by hand")
         self.state.audit(caller.user_id, caller.name, "lint_run",
@@ -658,7 +713,7 @@ class WikiService:
     def lint_report(self, caller: Caller) -> dict[str, Any]:
         """What lint has found, and which unverified pages to check first."""
         if not (caller.has(APPROVER) or caller.has(ADMIN)):
-            raise PermissionDenied("Lint findings need the approver or admin role.")
+            raise PermissionDenied("Health check findings need the approver or admin role.")
         pages = self.repo.list_pages()
         unverified = {p.id for p in pages
                       if self.state.page_status(p.id)["status"] == UNVERIFIED}

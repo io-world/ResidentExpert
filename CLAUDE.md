@@ -37,17 +37,21 @@ cd server && python -m pytest -q
 cd frontend && npm install && npm run build
 cd frontend && npm run dev
 
-# Run everything
-docker compose up --build
+# Run everything. Use start.sh, not docker compose by hand: it checks .env first.
+./start.sh
 
-# Start again from empty (needed after editing keycloak/realm.json)
-docker compose down -v && docker compose up --build
+# Start again from empty (needed after editing keycloak/realm.json or RE_TEST_PASSWORD)
+./start.sh fresh
 
 # Why did the server refuse a token?
 docker compose logs wiki
 ```
 
-The web pages are at http://localhost:8000 and Keycloak is at http://localhost:8080.
+There is one way to run it, and no separate private mode: the address comes from
+`RE_HOST_NAME` in `.env` (`localhost` to try it on one machine), and Caddy serves the web pages
+at `https://<that name>` and Keycloak sign-in at `https://<that name>:8443`. Keycloak's admin
+console is at http://localhost:8080/admin on the machine running Docker. The expert has to be
+on HTTPS: the Claude desktop app will not start a sign-in over plain http.
 
 ## Rules that must hold
 
@@ -61,8 +65,10 @@ These come from decisions the owner made. Don't change them without asking.
    Hard rules are plain code, never a model call.
 4. **Pages in git are the source of truth.** Indexes, the log, and any future search index are
    built from the pages.
-5. **The six core skills are fixed:** ingest, query, lint, propose, review, publish/reject.
-   New abilities go on top as custom skills and must go through propose.
+5. **The six skills are fixed: propose, ask, health check, review, publish, reject.** Ingest
+   is the step behind propose, not a skill a user calls. The engineering words (query, lint,
+   wiki) stay in code, file names, and setting keys, and never appear where a user or an AI
+   client can see them. New abilities go on top as custom skills and must go through propose.
 6. **No experimental Keycloak features.** AI clients are registered by hand; an audience
    mapper ties tokens to the wiki.
 7. **Two-person rule.** An approver can't publish their own proposal or verify their own
@@ -84,14 +90,21 @@ maps each one to its engineering term and to git.
 | Say | Not |
 |---|---|
 | propose | submit |
-| approval list | pending queue |
+| Review (an approver's one page: waiting to go live, and live but unverified) | approval list, to check, pending queue |
 | changes view | diff |
 | processing | merge queue |
 | up-to-date check | freshness check |
 | review before publishing | hold on, hold off |
 | review level | slider, gate setting |
-| held, holding tank | blocked, pending |
-| verified, unverified | approved, draft |
+| waiting, live (a proposal's status) | held, pending, blocked, approved, published (as a status) |
+| verified, unverified (a live page's status) | approved, draft |
+| publish (only the approver's action on a waiting change) | approve |
+| skip the wait (the permission for senior approvers) | direct publish |
+| ask | query |
+| pages | the wiki |
+| the team's expert, or the team's name ("Support") | the BU's brain, the wiki |
+| health check | lint |
+| quick health check, full health check | quick lint, deep lint |
 
 ## How to work here
 
@@ -120,17 +133,26 @@ maps each one to its engineering term and to git.
 
 - **`.env` and `.mcp.json` are created by the owner by hand,** from `.env.example` and
   `mcp-config-example.json`. A remote Claude session can't write them.
-- **The test users' passwords are in `keycloak/realm.json`.** They are for the local test realm
-  only. Don't print them in replies.
+- **There are no passwords in the repository.** `keycloak/realm.json` is a template. At each
+  start, `realm_setup.py` fills in the address and the owner's `RE_TEST_PASSWORD` from `.env`.
+  Don't print that password in replies, and never put one back in `realm.json`.
 - **Keycloak reads `realm.json` only into an empty database.**
 - **The default model is a stub.** It files each source as one page and rates everything Low.
   Real ingest needs `RE_MODEL_PROVIDER=anthropic` and a key.
 - **Lint's code checks live in `lint.py` and make no model calls.** The AI checks are asked of
   the model in `service.py` and are optional: a model without a `lint` method runs code checks only.
+- **People keep personal wikis that use the words wiki, brain, ingest, query, and lint.** This
+  product avoids all five in anything a user or an AI client sees, so a client holding both
+  can tell them apart. Never use a personal wiki skill (`wiki-ingest`, `wiki-query`, `wiki-lint`)
+  in this folder, and never read or write outside it.
+- **Each expert is addressed by its team's name.** `RE_TEAM_NAME` (default Support) sets the
+  name shown in the web app and the AI client connection name (`support-expert`).
 - **The web app has no Propose page.** Proposing is done from an AI client. Do not add one back.
-- **Signing in through Keycloak has not been proven end to end.** See `docs/STATUS.md`.
+- **Signing in through Keycloak is proven** from the web pages and from Claude Code in
+  Terminal (2026-12-06). The loop (propose, verify, hold, publish) ran live the same day;
+  rejecting has not been tried live yet. See `docs/STATUS.md`.
 
 ## Current focus
 
-Prove sign-in from the web pages and from Claude Code, then run the loop in `docs/SETUP.md` as maria, jon, and ada. The
-next steps after that are listed in `docs/STATUS.md`.
+Build the page map (a graph of pages and their links in the web app). The next steps after
+that are listed in `docs/STATUS.md`.

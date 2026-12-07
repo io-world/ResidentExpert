@@ -3,5 +3,19 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/
-.DS_Store
+
+# The certificate exported for network mode (docs/NETWORK-MODE.md).
+*.crt
+# Caddy's certificate authority, private key included. Never commit it.
+caddy/data/
+# The address start.sh last ran with.
+.re-address
+.re-mode
+
+# Files set aside for the owner to delete.
 _to_delete/
+
+# macOS folder settings, and each person's own Claude Code settings and connection file.
+.DS_Store
+.claude/
+.mcp.json

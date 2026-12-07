@@ -1,7 +1,30 @@
-# ResidentExpert alpha: two containers, private to this machine.
-# Both ports are bound to 127.0.0.1, so nothing is reachable from the network.
+# ResidentExpert alpha: the expert, Keycloak for sign-in, and Caddy for HTTPS.
+#
+# Start it with ./start.sh, which checks the settings below first.
+#
+# Three lines in .env are required (see .env.example):
+#   KEYCLOAK_ADMIN_PASSWORD   the Keycloak admin's password
+#   RE_HOST_NAME              the name people reach this expert by
+#   RE_TEST_PASSWORD          your own password for the five test people
+#
+# People reach it over HTTPS on ports 443 and 8443, from any machine that can
+# reach this one by that name. Keycloak's admin console is on this machine only.
 
 services:
+  # Writes the realm file for this installation: its address, and your password
+  # for the test people. Runs once at each start and exits.
+  realm-setup:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: ["python", "-m", "resident_expert.realm_setup", "/in/realm.json", "/out/realm.json"]
+    environment:
+      RE_PUBLIC_URL: https://${RE_HOST_NAME:?Set RE_HOST_NAME in .env. See the README}
+      RE_TEST_PASSWORD: ${RE_TEST_PASSWORD:?Set RE_TEST_PASSWORD in .env. See the README}
+    volumes:
+      - ./keycloak/realm.json:/in/realm.json:ro
+      - realm-import:/out
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8
     command: start-dev --import-realm
@@ -9,34 +32,68 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       # The address a browser uses, so tokens carry a stable issuer.
-      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME: https://${RE_HOST_NAME}:8443
+      # The admin console is used straight from this machine, not through Caddy.
+      KC_HOSTNAME_ADMIN: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Caddy sits in front and tells Keycloak the request came in over https.
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
     ports:
+      # The admin console, from this machine only: http://localhost:8080/admin
       - "127.0.0.1:8080:8080"
     volumes:
       # Keycloak's built-in database. Fine for the alpha; production needs Postgres.
       - keycloak-data:/opt/keycloak/data
-      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - realm-import:/opt/keycloak/data/import:ro
+    depends_on:
+      realm-setup:
+        condition: service_completed_successfully
 
   wiki:
     build:
       context: .
       dockerfile: server/Dockerfile
     environment:
-      RE_PUBLIC_URL: http://localhost:8000
-      RE_RESOURCE_URL: http://localhost:8000/mcp
-      RE_ISSUER_URL: http://localhost:8080/realms/residentexpert
+      RE_PUBLIC_URL: https://${RE_HOST_NAME}
+      RE_RESOURCE_URL: https://${RE_HOST_NAME}/mcp
+      RE_ISSUER_URL: https://${RE_HOST_NAME}:8443/realms/residentexpert
       RE_JWKS_URL: http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs
+      RE_ALLOWED_HOSTS: ${RE_HOST_NAME},${RE_HOST_NAME}:*,localhost,localhost:*,127.0.0.1,127.0.0.1:*
+      # The team this expert belongs to. People and AI clients address it by this name.
+      RE_TEAM_NAME: ${RE_TEAM_NAME:-Support}
       RE_MODEL_PROVIDER: ${RE_MODEL_PROVIDER:-stub}
       RE_MODEL_NAME: ${RE_MODEL_NAME:-claude-sonnet-5-5}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
+      # For front-end development only (the Vite dev server forwards here).
+      # People and AI clients use the https address.
       - "127.0.0.1:8000:8000"
     volumes:
       - wiki-data:/data
     depends_on:
       - keycloak
 
+  # The only part other machines reach. It serves the expert and Keycloak's
+  # sign-in pages over HTTPS, with a certificate authority it makes itself.
+  # Each machine that connects is told to trust it once (see the README).
+  caddy:
+    image: caddy:2
+    environment:
+      RE_HOST_NAME: ${RE_HOST_NAME}
+    ports:
+      - "443:443"
+      - "8443:8443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # A folder, not a Docker volume, so clearing the data keeps the
+      # certificate authority and the trust step is done only once.
+      - ./caddy/data:/data
+    depends_on:
+      - wiki
+      - keycloak
+
 volumes:
   keycloak-data:
   wiki-data:
+  realm-import:

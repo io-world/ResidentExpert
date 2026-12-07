@@ -10,10 +10,10 @@ const LEVELS: Record<ReviewLevel, string> = {
 };
 
 const SCHEDULES: Record<LintSchedule, string> = {
-  off: "Deep lint never runs by itself. An approver or admin can still run it from the Lint page.",
-  daily: "Once a day. Suits a busy wiki; costs the most when the AI checks are on.",
+  off: "The full health check never runs by itself. An approver or admin can still run it from the Health check page.",
+  daily: "Once a day. Suits a busy team; costs the most when the AI checks are on.",
   weekly: "Once a week.",
-  monthly: "Once a month. Suits a small or slow-moving wiki.",
+  monthly: "Once a month. Suits a small or slow-moving team.",
 };
 
 /** Marks the choice a setting starts with. */
@@ -139,7 +139,7 @@ export function SettingsPage() {
             {" "}(default: {defaults.watch_words.length ? defaults.watch_words.join(", ") : "none"})
           </span>
         </label>
-        <p className="mb-1 text-muted">Separate with commas. A change that adds or removes one is held.</p>
+        <p className="mb-1 text-muted">Separate with commas. A change that adds or removes one waits for a second person.</p>
         <input
           id="words" value={words} onChange={(e) => { setWords(e.target.value); setSaved(false); }}
           className="w-full rounded-md border border-rule bg-surface px-3 py-2"
@@ -147,11 +147,11 @@ export function SettingsPage() {
       </fieldset>
 
       <fieldset className="mb-8 border-t border-rule pt-5">
-        <legend className="pr-3 text-lg font-bold">Lint</legend>
-        <p className="mb-2 font-bold">Quick lint</p>
+        <legend className="pr-3 text-lg font-bold">Health check</legend>
+        <p className="mb-2 font-bold">Quick health check</p>
         {([
           [true, "On", "Checks the changed pages, and the pages that link to them, right after every publish."],
-          [false, "Off", "Nothing is checked after a publish. Problems wait for the next deep lint."],
+          [false, "Off", "Nothing is checked after a publish. Problems wait for the next full health check."],
         ] as const).map(([value, label, meaning]) => (
           <label key={label} className="mb-2 flex items-start gap-3">
             <input
@@ -167,7 +167,7 @@ export function SettingsPage() {
             </span>
           </label>
         ))}
-        <p className="mb-2 mt-5 font-bold">How often deep lint runs</p>
+        <p className="mb-2 mt-5 font-bold">How often the full health check runs</p>
         {data.lint_schedules.map((schedule) => (
           <label key={schedule} className="mb-2 flex items-start gap-3">
             <input
@@ -187,7 +187,7 @@ export function SettingsPage() {
           Flag a page not updated for this many days
           <span className="font-normal text-muted"> (default: {defaults.stale_after_days})</span>
         </label>
-        <p className="mb-1 text-muted">Checked by deep lint. Set to 0 to switch this check off.</p>
+        <p className="mb-1 text-muted">Checked by the full health check. Set to 0 to switch this check off.</p>
         <input
           id="stale" type="number" min={0} max={3650} value={form.stale_after_days}
           onChange={(e) => set({ stale_after_days: Math.max(0, Math.round(Number(e.target.value) || 0)) })}

@@ -17,6 +17,12 @@ Ordered by how soon they matter.
 | **What is the test material?** Sanitized real exports, an invented company, or public documents. | Ingest, lint, and rating can't be judged without realistic sources. Aim for 20 to 30 varied sources. Real exports need a company to supply them. The research recommended real material where possible, because invented sources hide the conflicts the alpha exists to surface. |
 | **Which BU goes first, and which starter template gets written first?** | Support and sales are the candidates. The research favored support: its sources arrive as files, and support teams already follow a method with the same ideas (unvalidated articles that stay usable, trusted people who publish without review). Sales knowledge is more volatile and sensitive. |
 
+### Naming
+
+| Question | Notes |
+|---|---|
+| **What to call the personal brain and the team's expert, and which words reach each one.** | People will have a personal brain beside ResidentExpert, and both are "the wiki" with ingest, query, and lint today. Section 16 of the design doc lists the options: name by owner ("my brain" and "Support's expert"), by product word, or by verb. Whatever is chosen changes the web app's menu, the tool descriptions, and the Setup page examples. **Decided 2026-12-06:** the team side uses propose, ask, health check, review, publish, reject; it is addressed by the team's name; "wiki" and "brain" are not shown to users. See `DECISIONS.md`. Still open: whether the product should suggest words for the personal side, which it does not own. |
+
 ### Have workable defaults, so they can wait
 
 | Question | Current default |
@@ -37,11 +43,20 @@ Ordered by how soon they matter.
 
 | What | Why it matters | How to test |
 |---|---|---|
-| **Signing in through Keycloak from the web pages.** | The pages were tested with a stand-in for sign-in. The real exchange with Keycloak has not run. | Open `localhost:8000` and sign in. If it fails, `docker compose logs wiki` shows the reason. |
-| **Connecting an AI client with the pre-registered client ID.** | This was the biggest unknown in the design. Some Claude Code versions have had bugs with pre-registered clients. | Follow step 5 in the README. |
-| **Whether Keycloak's tokens carry what the server expects:** the wiki's address in the audience, the roles under the wiki client, and a subject. | If any is missing, every call is refused. | The same sign-in test. The wiki log names the missing piece. |
 | **Real AI ingest and rating.** | Only the stub model and a scripted test model have run. The prompts in `model.py` are a first draft. | Set `RE_MODEL_PROVIDER=anthropic`, add a key, and propose real sources. |
 | **Ingest quality:** does the AI update existing pages instead of creating duplicates? | The whole value of the wiki depends on it. | Needs realistic test material. |
+
+## Known faults
+
+Found on 2026-12-06. The full list of that day's problems and fixes is in [STATUS.md](STATUS.md).
+
+| Fault | What is known | Next step |
+|---|---|---|
+| **The single setup has not been run yet.** | On 2026-12-06 the private and network setups were merged into one (see DECISIONS.md, section 4). The parts are the ones that ran that evening, but this arrangement of them is new: one Docker file, the realm written at every start, no passwords in the repository, and `start.sh` checking `.env`. | Run `./start.sh fresh`, sign in on the web, connect the Claude app, and propose. |
+| **Keycloak's admin console.** | It is meant to work only on the machine running Docker, at `http://localhost:8080/admin`, while the admin account's sign-in pages come through the HTTPS front. It failed once with "Timeout when waiting for 3rd party check iframe message" when those pages were blocked; the block was removed. Nobody has seen it work since. A real organization needs it to add people. | Open it and sign in as `admin`. If it fails when the address is not `localhost`, find another way for an admin to reach it. |
+| **The five test people.** | Maria, jon, sam, rita and ada make no sense in a real organization. | Decide whether they become demo people that load and clear with the sample pack, so a real install starts with one admin. |
+| **Keycloak's own Account page errors for test users.** | Users loaded from `realm.json` lack Keycloak's default roles. ResidentExpert does not use that page. | Add the default roles to the test people in `realm.json`. |
+| **An unexplained "user is not authorized" at sign-in.** | Reported once by the owner. Not reproduced: maria signs in from Chrome, the desktop app's browser pane, and Claude Code. | Note the address bar when it happens again. |
 
 ## Before real data goes in
 

@@ -11,22 +11,16 @@ export function HomePage() {
   if (!data) return <Loading error={error} />;
 
   const lines: { text: string; to: string; action: string }[] = [];
-  if (data.waiting_for_approval !== undefined)
+  if (data.waiting !== undefined && data.unverified_pages !== undefined)
     lines.push({
-      text: `${plural(data.waiting_for_approval, "change is", "changes are")} waiting for approval.`,
-      to: "/approvals",
-      action: "Open the approval list",
-    });
-  if (data.unverified_pages !== undefined)
-    lines.push({
-      text: `${plural(data.unverified_pages, "page has", "pages have")} content no second person has checked.`,
-      to: "/unverified",
-      action: "Review unverified pages",
+      text: `To review: ${plural(data.waiting, "change is", "changes are")} waiting to go live, and ${plural(data.unverified_pages, "live page is", "live pages are")} unverified.`,
+      to: "/review",
+      action: "Open Review",
     });
   lines.push({
-    text: `The wiki holds ${plural(data.total_pages, "page", "pages")}.`,
-    to: "/wiki",
-    action: "Browse the wiki",
+    text: `${me.team}'s expert holds ${plural(data.total_pages, "page", "pages")}.`,
+    to: "/pages",
+    action: "Browse the pages",
   });
   if (me.can_propose)
     lines.push({
@@ -40,11 +34,12 @@ export function HomePage() {
     action: "Open setup",
   });
   lines.push({ text: "What is ResidentExpert?", to: "/about", action: "Read about it" });
+  lines.push({ text: "How does a change get from a proposal to a verified page?", to: "/how-it-works", action: "See how it works" });
   if (data.review_before_publishing !== undefined)
     lines.push({
       text: data.review_before_publishing
         ? `Review before publishing is on, at the ${data.review_level} level.`
-        : "Review before publishing is off. Nothing is held for a second person.",
+        : "Review before publishing is off. Nothing waits: every change goes live unverified.",
       to: "/settings",
       action: "Change settings",
     });

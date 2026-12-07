@@ -42,10 +42,13 @@ def _diff_lines(before: str, after: str) -> list[dict[str, str]]:
 
 
 class WebAPI:
-    def __init__(self, service: WikiService, auth: Any, dist_dir: str):
+    def __init__(self, service: WikiService, auth: Any, dist_dir: str,
+                 team_name: str = "Support", connection_name: str = "support-expert"):
         self.service = service
         self.auth = auth
         self.dist_dir = dist_dir
+        self.team_name = team_name
+        self.connection_name = connection_name
 
     # -- plumbing ------------------------------------------------------
 
@@ -71,6 +74,7 @@ class WebAPI:
             Route("/api/settings", write(self.settings_save), methods=["PUT"]),
             Route("/api/audit", read(self.audit)),
             Route("/api/runs", read(self.runs)),
+            Route("/api/report", read(self.report)),
             Route("/api/lint", read(self.lint)),
             Route("/api/lint/run", write(self.lint_run), methods=["POST"]),
             Route("/api/lint/{finding_id:int}/dismiss", write(self.lint_dismiss), methods=["POST"]),
@@ -151,13 +155,14 @@ class WebAPI:
     # -- reading -------------------------------------------------------
 
     async def me(self, request, caller: Caller, session: Session) -> dict[str, Any]:
-        return {**self.service.whoami(caller), "csrf": session.csrf}
+        return {**self.service.whoami(caller), "csrf": session.csrf,
+                "team": self.team_name, "connection": self.connection_name}
 
     async def home(self, request, caller: Caller, session) -> dict[str, Any]:
         index = await self._run(self.service.wiki_index, caller)
         summary: dict[str, Any] = {"total_pages": index["total_pages"]}
         if caller.has(APPROVER):
-            summary["waiting_for_approval"] = len(await self._run(self.service.approval_list, caller))
+            summary["waiting"] = len(await self._run(self.service.approval_list, caller))
             summary["unverified_pages"] = len(await self._run(self.service.unverified_list, caller))
         if caller.has(ADMIN):
             settings = await self._run(self.service.get_settings, caller)
@@ -208,6 +213,9 @@ class WebAPI:
         await self._run(self.service.dismiss_finding, caller, request.path_params["finding_id"],
                         str(body.get("reason", "")))
         return await self.lint(request, caller, session)
+
+    async def report(self, request, caller, session) -> dict[str, Any]:
+        return await self._run(self.service.report, caller)
 
     async def runs(self, request, caller, session) -> dict[str, Any]:
         return await self._run(self.service.run_log, caller)

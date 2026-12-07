@@ -8,7 +8,16 @@
   "bruteForceProtected": true,
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 28800,
+  "offlineSessionIdleTimeout": 86400,
+  "offlineSessionMaxLifespanEnabled": true,
+  "offlineSessionMaxLifespan": 604800,
   "roles": {
+    "realm": [
+      {
+        "name": "offline_access",
+        "description": "Lets an AI client stay signed in for this person, within the limits set on the realm."
+      }
+    ],
     "client": {
       "resident-expert-wiki": [
         {
@@ -72,7 +81,7 @@
           "protocolMapper": "oidc-audience-mapper",
           "consentRequired": false,
           "config": {
-            "included.custom.audience": "http://localhost:8000/mcp",
+            "included.custom.audience": "https://localhost/mcp",
             "id.token.claim": "false",
             "access.token.claim": "true",
             "introspection.token.claim": "true"
@@ -92,12 +101,12 @@
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": true,
       "redirectUris": [
-        "http://localhost:8000/auth/callback"
+        "https://localhost/auth/callback"
       ],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8000/*"
+        "post.logout.redirect.uris": "https://localhost/*"
       },
       "protocolMappers": [
         {
@@ -106,7 +115,7 @@
           "protocolMapper": "oidc-audience-mapper",
           "consentRequired": false,
           "config": {
-            "included.custom.audience": "http://localhost:8000/mcp",
+            "included.custom.audience": "https://localhost/mcp",
             "id.token.claim": "false",
             "access.token.claim": "true",
             "introspection.token.claim": "true"
@@ -123,7 +132,10 @@
         "resident-expert-wiki": [
           "reader"
         ]
-      }
+      },
+      "realmRoles": [
+        "offline_access"
+      ]
     },
     {
       "name": "Contributors",
@@ -132,7 +144,10 @@
         "resident-expert-wiki": [
           "contributor"
         ]
-      }
+      },
+      "realmRoles": [
+        "offline_access"
+      ]
     },
     {
       "name": "Approvers",
@@ -141,7 +156,10 @@
         "resident-expert-wiki": [
           "approver"
         ]
-      }
+      },
+      "realmRoles": [
+        "offline_access"
+      ]
     },
     {
       "name": "Senior approvers",
@@ -151,7 +169,10 @@
           "approver",
           "direct_publish"
         ]
-      }
+      },
+      "realmRoles": [
+        "offline_access"
+      ]
     },
     {
       "name": "Admins",
@@ -160,7 +181,10 @@
         "resident-expert-wiki": [
           "admin"
         ]
-      }
+      },
+      "realmRoles": [
+        "offline_access"
+      ]
     }
   ],
   "defaultGroups": [
@@ -174,13 +198,6 @@
       "email": "maria@residentexpert.test",
       "firstName": "Maria",
       "lastName": "Contributor",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "bEpgI6b6v9ioKTpuzi",
-          "temporary": false
-        }
-      ],
       "groups": [
         "/Contributors"
       ]
@@ -192,13 +209,6 @@
       "email": "jon@residentexpert.test",
       "firstName": "Jon",
       "lastName": "Approver",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "lWYmZ3J6InoisDoWW9",
-          "temporary": false
-        }
-      ],
       "groups": [
         "/Approvers"
       ]
@@ -210,13 +220,6 @@
       "email": "sam@residentexpert.test",
       "firstName": "Sam",
       "lastName": "Senior",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "0BoUTPKoGsO5bhMBJU",
-          "temporary": false
-        }
-      ],
       "groups": [
         "/Senior approvers"
       ]
@@ -228,13 +231,6 @@
       "email": "rita@residentexpert.test",
       "firstName": "Rita",
       "lastName": "Reader",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "0EqyiRrPHNgy1XChW0",
-          "temporary": false
-        }
-      ],
       "groups": [
         "/Readers"
       ]
@@ -246,13 +242,6 @@
       "email": "ada@residentexpert.test",
       "firstName": "Ada",
       "lastName": "Admin",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "JAiLIODjtMg2zCJ5H9",
-          "temporary": false
-        }
-      ],
       "groups": [
         "/Admins"
       ]

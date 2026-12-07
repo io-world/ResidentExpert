@@ -1,6 +1,8 @@
-# ResidentExpert — Alpha Design (Draft v0.29)
+# ResidentExpert — Alpha Design (Draft v0.35)
 
 *Author: Randy Hesse · Draft started 2026-12-05*
+
+*A note on words: this document uses the engineering words (wiki, query, lint, ingest). Users and AI clients see different ones: pages, ask, health check, and propose. Sections 15 and 16 give the mapping and the reason.*
 
 ## 1. Purpose
 
@@ -345,7 +347,7 @@ The core skills are fixed and identical in every BU wiki. No one, including admi
 ### Cost model
 
 - **One model API key for the whole company,** billed by usage. It pays for ingest, rating, and linting, the full write path. Turning on two-stage ingest roughly doubles the ingest cost.
-- Query runs on people's own AI clients. Individual AI seats are optional; people without an AI client use the web UI to browse, propose, and approve.
+- Query runs on people's own AI clients. Individual AI seats are optional; people without an AI client use the web UI to browse and approve. Proposing needs an AI client (decided 2026-12-06).
 
 ## 9. Thin web UI
 
@@ -354,7 +356,7 @@ The UI is not needed for the core loop. Everything can be done through an AI cli
 **Uses**
 
 - **Approvers with no AI client:** the approval list with Publish / Reject and a marker on items going stale, the ranked unverified list from deep lint to verify or revert, the lint findings and proposed fixes, and the spot check list when spot checks are on.
-- **Proposing without an AI client:** upload a source or write a correction, and see the summary that comes back.
+- **Not proposing.** Proposing is done from an AI client only (decided 2026-12-06). Contributors use the web UI to track their proposals.
 - **Big changes:** multi-page changes are easier to review on a screen than in a chat window. The source is shown beside the changes view, so the approver can check the change against the document.
 - **Browsing the wiki:** a read-only rendered view of the pages, with unverified content clearly marked. The UI is for browsing; asking questions happens in a person's own AI client. This is deliberate: a person's own AI can connect to more than one BU's wiki and check them against each other, while a BU web page that answered questions would be treated as the whole truth.
 - **Health dashboard:** lint results (stale pages, contradictions, gaps), processing status, whether review before publishing is off and for how long, approval list count, unverified count, and the four gate numbers (missed, over-gated, noisy rules, waiting time).
@@ -484,6 +486,7 @@ The alpha test corpus should include a few deliberately poisoned sources to chec
 
 ## 14. Open decisions
 
+- [x] What to call the personal brain and the team's expert (decided 2026-12-06, section 16)
 - [ ] First BU (support or sales)
 - [ ] Which BU starter templates to write first
 - [ ] Later, not in the alpha: a single-approver setting for a team with only one approver. That person would confirm their own changes in the changes view, recorded as "verified by author," which "verified only" would exclude by default. The audit trail would show who switched it on.
@@ -499,24 +502,85 @@ The product uses business terms everywhere a user can see them. Each maps to a f
 
 | Product term | What it is | Engineering term | In git |
 |---|---|---|---|
-| **Skill** | Something a user can do with the wiki (propose, query, publish, and so on) | MCP tool | Not a git concept; the server performs the git operations behind each skill |
+| **Ask** | Getting an answer from the team's pages | Query | Not a git concept; it reads the files on the main branch |
+| **Pages** | What the AI writes from the sources | The wiki | The files under `wiki/` |
+| **Skill** | Something a user can do with the team's expert (propose, ask, publish, and so on) | MCP tool | Not a git concept; the server performs the git operations behind each skill |
 | **Source** | A document a contributor submits | Input / raw data | A file committed to `raw/`, never edited afterward |
 | **Propose** | Submitting a source or correction | Opening a pull request | A change prepared against the main branch but not yet committed to it |
 | **Processing** | The automatic step that ingests, checks, and rates proposals one at a time | Merge queue | Each change is built on top of the latest commit on the main branch |
 | **Review before publishing** | The admin's master switch for whether anything waits for a second person | Review requirement on or off | Whether commits to the main branch need an approval at all |
 | **Review level** | The admin's slider, active when review before publishing is on, for how much is verified before going live | Required-review policy | Which changes need an approval before they can be committed to the main branch |
 | **Hard rules** | Code checks that always gate a change | Required status checks (CI) | Checks run against the proposed change before it can be committed |
-| **Holding tank** | Where a gated proposal waits, invisible in the wiki | An open pull request | Proposed changes stored outside the main branch (as a patch, not a long-lived branch) |
-| **Approval list** | Gated proposals waiting for an approver | Review queue | The list of open, unmerged changes |
+| **Holding tank** (users see "waiting") | Where a gated proposal waits, invisible in the wiki | An open pull request | Proposed changes stored outside the main branch (as a patch, not a long-lived branch) |
+| **Review** (formerly the approval list and the unverified list) | An approver's one page, in two sections: proposals waiting to go live, and live pages that are unverified | Review queue plus post-merge review | Open, unmerged changes, and pages whose status in the state store is unverified |
+| **Waiting, live** | A proposal's status: waiting (not live, nobody can read it) or live. Rejected and withdrawn are the other two. | Open or merged pull request | Not committed, or committed to the main branch |
 | **Changes view** | The before-and-after an approver sees | Diff | `git diff` between the main branch and the proposed change |
 | **Up-to-date check** | Confirms nothing changed since the approver reviewed | "Branch must be up to date" plus stale-approval dismissal | Compares the touched files with the latest commits; re-running ingest plays the role of a rebase |
-| **Publish** | The change goes live | Merge | A commit on the main branch |
-| **Direct publish** | A trusted senior person's change goes live without a second reviewer | Merging with a review-requirement bypass | A commit on the main branch with no separate approval record |
+| **Publish** | An approver lets a waiting change go live; it goes live verified. Used only for that action, never as a status (the status is "live"). | Merge | A commit on the main branch |
+| **Skip the wait** (formerly "direct publish") | A trusted senior person's change goes live without waiting, unverified until another approver verifies it | Merging with a review-requirement bypass | A commit on the main branch with no separate approval record |
 | **Reject** | The proposal is discarded with a reason | Closing a pull request | Nothing is committed |
 | **Unverified** | A page with live content not yet checked by an approver | Merged without review, flagged for follow-up | A normal commit; code keeps the page's status in the state store and stamps it into the page header |
 | **Verify** | An approver clears a page's unverified status | Post-merge review | A small commit that updates the status in the page header, recorded with the approver's name |
 | **Revert** | Undoing a published change | Revert | `git revert`: a new commit that undoes the earlier one |
 | **Audit trail** | Who proposed, approved, and sourced each change | Commit history and blame | `git log` and `git blame`, plus approval records in the state store |
 | **Spot check** | A weekly random review of changes that went live without a second person | Post-merge audit sampling | A review of commits already on the main branch; a "wrong" answer triggers a revert |
-| **Quick lint** | Checks the changed pages right after publishing | Post-merge tests | A job triggered by each new commit |
-| **Deep lint** | Scheduled check of the whole wiki; ranks unverified pages and proposes fixes | Nightly or weekly job that opens pull requests for its fixes | A scheduled job over the whole repository; its content fixes wait for approval before being committed |
+| **Quick health check** | Checks the changed pages right after publishing | Quick lint; post-merge tests | A job triggered by each new commit |
+| **Full health check** | Scheduled check of the whole wiki; ranks unverified pages and proposes fixes | Deep lint; a nightly or weekly job that opens pull requests for its fixes | A scheduled job over the whole repository; its content fixes wait for approval before being committed |
+
+## 16. Personal brains and ResidentExpert
+
+*Added 2026-12-06. The relationship and the naming are both decided.*
+
+### The situation
+
+People will have their own AI-maintained notes: a personal brain, built on the same Karpathy pattern, kept by their own AI client. The owner has one, and it collided with ResidentExpert the first time the two met in one client. Both were "the wiki," and both had ingest, query, and lint. Every employee with a personal brain would hit the same thing, so ResidentExpert has to be designed to sit next to one.
+
+### Three layers
+
+| Layer | Whose | What it holds | Governed? |
+|---|---|---|---|
+| **Personal brain** | One person | Notes, half-formed ideas, how they like to work, things still being figured out | No. Private, and the person's own. |
+| **ResidentExpert** | One business unit | What the team has agreed is true | Yes. A second person checks what matters, and every decision is recorded. |
+| **The mesh** (later, ABOM) | The company | The BU experts working with each other | Yes, by the authority lines between BUs. |
+
+### How the first two relate
+
+- **Propose is the only bridge in.** A person works something out in their own brain. When it is solid enough to matter to the team, they propose it. Nothing crosses without that deliberate act, and the governed loop takes over from there. The personal brain is the drafting room; ResidentExpert is the record.
+- **This is why proposing lives in the AI client.** The client is where the person's own brain is.
+- **Link, don't copy, on the way out.** A personal brain should point at ResidentExpert pages, not keep copies. Copies go stale and then disagree with the team's version.
+- **The team's verified answer wins for company facts.** When both hold something on a company matter, the client should prefer a verified ResidentExpert page and say which source the answer came from.
+- **When someone leaves, the personal brain goes with them and what they proposed stays.** This is ABOM's argument in miniature.
+- **Flow is a health measure.** How much moves from personal brains into the team's expert shows whether people are contributing. It is counted at the propose step, so it needs no view into anyone's private notes.
+
+### What ResidentExpert does and doesn't do about it
+
+- **It does not provide, host, or read personal brains.** They belong to the person and their own tools.
+- **It assumes one exists.** Its instructions to an AI client always say which system they mean, so a client holding both can't mistake one for the other.
+- **It never files anything outside itself.** ResidentExpert's sources and pages stay in ResidentExpert.
+
+### Ideas, not yet decisions
+
+- **"Propose from my notes":** the client drafts a proposal out of what is already in the person's brain, so contributing takes one sentence.
+- A stated rule in the client's instructions for which system answers which kind of question.
+
+### Naming (decided 2026-12-06)
+
+The two systems need names and verbs that can't be confused in one AI client. The team side changes; the personal side is left alone.
+
+**The six skills of ResidentExpert, as users see them:** propose, ask, health check, review, publish, reject. Ingest is the step behind propose, not a skill a user calls.
+
+| Job | A personal brain (Karpathy's words) | ResidentExpert |
+|---|---|---|
+| Put knowledge in | ingest | **Propose** (the server ingests behind it) |
+| Get an answer out | query | **Ask** |
+| Check for problems | lint | **Health check**, quick and full |
+| Check a change before it goes live | none | **Review** |
+| Decide on a change | none | **Publish**, **Reject** |
+| What the content is called | the wiki | **Pages** |
+| What the system is called | "my brain," "my wiki" | The team's name: "Support," or "Support's expert" |
+
+- **Each expert is addressed by its team's name.** "Ask Support how refunds work." "Propose this to Support." A setting names the team, and the AI client connection is that name plus `-expert` (`support-expert`). This scales to an expert per BU with no extra naming.
+- **The words wiki, brain, ingest, query, and lint are never shown to users or AI clients.** They remain the engineering words in code, file names, and the rest of this document.
+- **The server tells an AI client it is separate.** Its instructions say this is the team's expert, not the user's personal notes, and that nothing moves between the two unless the user proposes it.
+- **The About page maps Karpathy's commands to these,** so someone who knows his pattern can see what works where.
+- **Words turned down for the health check:** audit, review, verify, scan, and spot check are taken; fact-check overclaims; cross-check, tidy, upkeep, and tune-up fit less well.

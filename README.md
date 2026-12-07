@@ -30,11 +30,11 @@ ABOM (the Agentic Business Operating Model) is the framework. ResidentExpert is 
 | "Review before publishing" switch and the review level (cautious, balanced, flexible) | Built and tested |
 | Approval list, changes view, publish, reject, withdraw, two-person rule | Built and tested |
 | Up-to-date check before publishing | Built and tested |
-| Direct publish for senior approvers | Built and tested |
+| Skip the wait (direct publish) for senior approvers | Built and tested |
 | Page-level verified / unverified status, verify, "verified only" reads | Built and tested |
 | Audit trail | Built and tested |
-| Web app (React): sign in, about, about ABOM, setup, lint, run log, my proposals, approval list with the changes view, verify, browse, settings, audit trail | Built; clicked through in a real browser with a stand-in for sign-in |
-| Docker Compose with two containers, and the Keycloak test realm | Running: both containers start and the realm imports |
+| Web app (React): sign in, about (what it is, how it works, setup, ABOM), health check, run log, report, my proposals, Review (waiting changes with the changes view, and unverified pages to verify), browse, settings, audit trail | Built; clicked through in a real browser with a stand-in for sign-in |
+| Docker Compose: the expert, Keycloak, and Caddy for HTTPS, with the Keycloak test realm | Running |
 | Signing in through Keycloak, from the web pages or an AI client | **Not yet run** |
 | Real AI ingest and rating through the Anthropic API | Written, **not yet run** (needs an API key) |
 
@@ -44,37 +44,90 @@ custom skills, and logins for built agents.
 
 ## Run it
 
-You need Docker Desktop. Claude Code (in the Claude desktop app) is needed to propose.
+You need Docker Desktop. The Claude desktop app (or Claude Code in Terminal) is needed to propose.
 
-**1. Create your local settings file**
+**1. Create your settings file**
 
 ```bash
 cd ResidentExpert
 cp .env.example .env
 ```
 
-Open `.env` and set `KEYCLOAK_ADMIN_PASSWORD` to a password of your own. This file stays on
-your machine and is ignored by git.
+Open `.env` and fill in the three required lines. This file stays on your machine and is
+ignored by git.
 
-**2. Start the two containers**
+| Line | What to put |
+|---|---|
+| `KEYCLOAK_ADMIN_PASSWORD` | A password of your own for the Keycloak admin |
+| `RE_HOST_NAME` | The name people reach this expert by, in lower case. On a server, its name (`support.example.com`). On a Mac at home, its network name (`macbook-pro.local`; run `scutil --get LocalHostName` and add `.local`). To try it on one machine only, `localhost` |
+| `RE_TEST_PASSWORD` | One password of your own, 12 characters or more, for the five test people below. Use letters, digits and dashes |
+
+There is one way to run ResidentExpert, and it is the way an organization runs it: on a
+machine people reach over a network, on HTTPS, with passwords you set. There are no passwords
+in this repository.
+
+**2. Start it**
 
 ```bash
-docker compose up --build
+./start.sh
 ```
 
-- Wiki server: http://localhost:8000/mcp
-- Keycloak: http://localhost:8080 (admin console at /admin; sign in as `admin` with the
-  password you set)
+`start.sh` checks Docker and your settings, stops anything left over from last time, and starts
+everything in this window. Use it every time. Stop with Ctrl+C. The first start takes a minute
+or two while Keycloak loads. Wait for the terminal to print **"ResidentExpert is ready."** with
+the addresses.
 
-The first start takes a minute or two while Keycloak loads. Wait for the terminal to print
-**"ResidentExpert is ready."** with the addresses. Lines from Keycloak before that are normal.
+- The expert (web app and AI clients): `https://<your name>`
+- Keycloak sign-in: `https://<your name>:8443`
+- Keycloak admin console: http://localhost:8080/admin, on this machine only (sign in as `admin`
+  with the password you set)
 
-Both are bound to this machine only. Nothing is reachable from the network.
+To start again from empty, run `./start.sh fresh`. It clears the pages, the proposals and
+Keycloak's data, and keeps the certificate. You need it after changing `RE_TEST_PASSWORD` or
+`keycloak/realm.json`, because Keycloak reads its setup only into an empty database. If you
+change `RE_HOST_NAME`, `start.sh` notices and asks before clearing.
 
-**3. Open the web pages**
+Each ResidentExpert belongs to one team and is addressed by that team's name. The test setup is
+Support's expert. To change it, set `RE_TEAM_NAME` in `.env`.
 
-Go to http://localhost:8000 in your browser. It sends you to the Keycloak login page. Sign in
-as one of the test users below.
+**Who can reach it.** Any machine that can reach this one by the name in `RE_HOST_NAME`, on
+ports 443 and 8443. With `localhost`, that is this machine only. With a network name, it is
+everyone on that network, and your passwords are what keep them out. Don't run it on a network
+you don't trust.
+
+**3. Trust the certificate, once per machine**
+
+The expert runs on HTTPS, because the Claude desktop app will not start a sign-in over plain
+`http`. Caddy makes a certificate authority for this and keeps it in `caddy/data` (ignored by
+git; it holds a private key, so keep that folder to yourself). Tell each machine that connects
+to trust it. On the Mac running Docker, from the project folder:
+
+```bash
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain caddy/data/caddy/pki/authorities/local/root.crt
+```
+
+On a Windows machine, copy that one `root.crt` file over (it holds no secret), then in
+PowerShell as administrator:
+
+```powershell
+certutil -addstore -f Root root.crt
+```
+
+Then quit and reopen the browser and the Claude app. The certificate authority survives
+`./start.sh fresh`. If you delete `caddy/data`, a new one is made and this step is needed
+again. To undo it later, delete "Caddy Local Authority" from Keychain Access (Mac, under
+System) or from Trusted Root Certification Authorities in `certmgr.msc` (Windows).
+
+A real deployment would use a certificate from the organization's own authority or a public
+one in place of this step.
+
+**Open the web pages**
+
+Go to `https://<your name>` in a browser. It sends you to the Keycloak login page. Sign in as
+one of the test people below, with the password from your `RE_TEST_PASSWORD` line.
+
+[docs/OTHER-MACHINES.md](docs/OTHER-MACHINES.md) covers reaching it from a second computer
+and what to check when that fails.
 
 **4. Connect your AI client and try the loop**
 
@@ -85,17 +138,6 @@ changes the review level).
 
 To switch users, use Sign out. It also signs you out of Keycloak.
 
-**If you change `keycloak/realm.json`**
-
-Keycloak only imports the realm file into an empty database. After editing it, wipe and restart:
-
-```bash
-docker compose down -v
-docker compose up --build
-```
-
-This also clears the wiki, which is fine while testing.
-
 **5. Other ways to register the server**
 
 The setup guide uses a `.mcp.json` file in the project folder. To register the server for use from
@@ -103,7 +145,7 @@ any folder instead, with the `claude` command line:
 
 ```bash
 claude mcp add --scope user --transport http --client-id claude-code --callback-port 9876 \
-  resident-expert http://localhost:8000/mcp
+  support-expert https://<your name>/mcp
 ```
 
 ## Test users
@@ -123,17 +165,15 @@ a group.
 user, set a password under **Credentials**, then open their **Groups** tab and click **Join
 group**. New users start in Readers automatically.
 
-Their passwords are in `keycloak/realm.json`, under each user's `credentials`.
-
-> **Warning: these are public test logins.** The passwords are in this repository, so anyone
-> can read them. They exist only so the alpha can be tried on your own machine, where Keycloak
-> is reachable from that machine alone. Never run this realm on a server other people can reach
-> without first replacing every test user and password. See `keycloak/README.md`.
+All five share the password on your `RE_TEST_PASSWORD` line in `.env`. They are demo people for
+trying the roles. A real team would delete them and add its own people.
 
 ## If sign-in fails
 
-Signing in through Keycloak has not been run yet, so the first attempt is the test. The wiki
-server logs the reason whenever it refuses a token. To see it:
+Signing in works from the web app, from the Claude desktop app, and from Claude Code in
+Terminal (proven 2026-12-06). The fixes for the problems met so far
+are in the table at the end of [docs/SETUP.md](docs/SETUP.md). The wiki server logs the reason
+whenever it refuses a token. To see it:
 
 ```bash
 docker compose logs wiki
@@ -198,7 +238,8 @@ Sign-in sends the browser back to port 8000, not 5173. After signing in there, r
 ## Layout
 
 ```
-docker-compose.yml        the two containers
+docker-compose.yml        the containers
+start.sh                  the one command that starts it
 .env.example              copy to .env for local settings (the .env file is not for git)
 mcp-config-example.json   copy to .mcp.json to register the server for Claude Code
 keycloak/realm.json       test realm: roles, users, the pre-registered AI client

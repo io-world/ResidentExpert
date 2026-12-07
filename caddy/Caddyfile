@@ -1,0 +1,28 @@
+# Serves the expert and Keycloak's sign-in pages over HTTPS, at the name set by
+# RE_HOST_NAME in .env. Caddy makes its own local certificate authority, kept in
+# caddy/data. Each machine that connects has to be told to trust it once (see
+# the README).
+{
+	# Nothing is served on plain http, so there is nothing to redirect.
+	auto_https disable_redirects
+}
+
+# The expert: web app and AI clients.
+https://{$RE_HOST_NAME} {
+	tls internal
+	reverse_proxy wiki:8000
+}
+
+# Keycloak sign-in pages.
+https://{$RE_HOST_NAME}:8443 {
+	tls internal
+
+	# The admin console and its API are not served here. They are reachable only
+	# on the machine running Docker, at http://localhost:8080/admin. The admin
+	# account's sign-in pages (the master realm) do come through here, because
+	# Keycloak sends the browser to this address to sign in.
+	@admin path /admin /admin/*
+	respond @admin "Not available here." 403
+
+	reverse_proxy keycloak:8080
+}

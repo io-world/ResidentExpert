@@ -37,6 +37,10 @@ class Settings:
             "http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs",
         )
     )
+    # The team this expert belongs to. People and AI clients address it by this name
+    # ("ask Support"), which keeps it apart from anyone's personal notes.
+    team_name: str = field(default_factory=lambda: _env("RE_TEAM_NAME", "Support").strip() or "Support")
+
     # The web pages. The public address is what a person types into a browser.
     public_url: str = field(
         default_factory=lambda: _env("RE_PUBLIC_URL", "http://localhost:8000")
@@ -68,6 +72,12 @@ class Settings:
 
     host: str = field(default_factory=lambda: _env("RE_HOST", "0.0.0.0"))
     port: int = field(default_factory=lambda: int(_env("RE_PORT", "8000")))
+
+    @property
+    def connection_name(self) -> str:
+        """The name an AI client lists this expert under, for example support-expert."""
+        slug = "".join(c if c.isalnum() else "-" for c in self.team_name.lower()).strip("-")
+        return f"{slug or 'team'}-expert"
 
     @property
     def internal_issuer_url(self) -> str:

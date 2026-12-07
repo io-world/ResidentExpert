@@ -121,14 +121,14 @@ def test_full_loop_through_the_api(site):
     maria, jon, rita = (As(client, auth, n) for n in ("maria", "jon", "rita"))
     model.rating = ("Medium", "changes how the team works")
     result = maria.propose("Intake steps", "New steps.")
-    assert result["status"] == "waiting_for_approval"
+    assert result["status"] == "waiting"
 
     waiting = jon.get("/api/approvals").json()["proposals"]
     assert waiting[0]["title"] == "Intake steps"
     view = jon.get(f"/api/approvals/{result['proposal_id']}").json()
     assert view["source"] == "New steps." and view["is_your_own"] is False
     assert view["changes"][0]["lines"] == [{"kind": "added", "text": "We met on Tuesday."}]
-    assert jon.post(f"/api/approvals/{result['proposal_id']}/publish").json()["status"] == "published"
+    assert jon.post(f"/api/approvals/{result['proposal_id']}/publish").json()["status"] == "live_verified"
 
     pages = rita.get("/api/pages").json()["pages"]
     assert pages[0]["title"] == "Intake steps" and pages[0]["status"] == "verified"
@@ -145,7 +145,7 @@ def test_low_change_goes_live_and_can_be_verified(site):
     assert unverified[0]["you_can_verify"] is True
     assert jon.post("/api/verify", {"path": unverified[0]["path"]}).json()["status"] == "verified"
     assert jon.get("/api/unverified").json()["pages"] == []
-    assert jon.get("/api/home").json() == {"total_pages": 1, "waiting_for_approval": 0,
+    assert jon.get("/api/home").json() == {"total_pages": 1, "waiting": 0,
                                            "unverified_pages": 0}
 
 
@@ -168,6 +168,8 @@ def test_roles_are_enforced(site):
     assert jon.put("/api/settings", {"review_level": "cautious"}).status_code == 403
     assert rita.get("/api/audit").status_code == 403
     assert maria.get("/api/runs").status_code == 403
+    assert maria.get("/api/report").status_code == 403
+    assert jon.get("/api/report").json()["knowledge"]["pages"] >= 0
     assert jon.get("/api/runs").json() == {"runs": [], "lint_built": True}
 
 
@@ -201,6 +203,12 @@ def test_sign_out_returns_the_keycloak_address(site):
     client, auth, _model = site
     assert As(client, auth, "rita").post("/api/logout").json() == {
         "redirect": "http://keycloak.test/logout"}
+
+
+def test_me_names_the_team(site):
+    client, auth, _model = site
+    me = As(client, auth, "rita").get("/api/me").json()
+    assert me["team"] == "Support" and me["connection"] == "support-expert"
 
 
 def test_lint_through_the_api(site):

@@ -8,7 +8,16 @@ def test_banner_lists_the_addresses():
     text = banner(Settings())
     assert "ResidentExpert is ready." in text
     assert "http://localhost:8000" in text and "http://localhost:8000/mcp" in text
-    assert "http://localhost:8080/admin" in text
+    assert "http://localhost:8080/admin  (this machine only)" in text
+
+
+def test_banner_in_network_mode_keeps_the_admin_console_local():
+    settings = Settings(public_url="https://mac.local", resource_url="https://mac.local/mcp",
+                        issuer_url="https://mac.local:8443/realms/residentexpert")
+    text = banner(settings)
+    assert "https://mac.local/mcp" in text
+    assert "http://localhost:8080/admin  (this machine only)" in text
+    assert "https://mac.local:8443/admin" not in text
 
 
 def test_says_ready_only_once_both_parts_answer():

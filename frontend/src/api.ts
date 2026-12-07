@@ -14,11 +14,15 @@ export interface Me {
   can_direct_publish: boolean;
   is_admin: boolean;
   csrf: string;
+  /** The team this expert belongs to, for example "Support". */
+  team: string;
+  /** The name an AI client lists this expert under, for example "support-expert". */
+  connection: string;
 }
 
 export interface HomeSummary {
   total_pages: number;
-  waiting_for_approval?: number;
+  waiting?: number;
   unverified_pages?: number;
   review_before_publishing?: boolean;
   review_level?: ReviewLevel;
@@ -47,7 +51,10 @@ export interface WikiPage extends PageSummary {
 export interface MyProposal {
   proposal_id: number;
   title: string;
-  status: "held" | "published" | "rejected" | "withdrawn";
+  /** Waiting: not live yet. Live: anyone can read it. */
+  status: "waiting" | "live" | "rejected" | "withdrawn";
+  /** For a live proposal: whether a second person has checked its pages. */
+  page_status: Status | null;
   decision_reason: string | null;
 }
 
@@ -158,6 +165,30 @@ export interface LintReport {
   can_dismiss: boolean;
 }
 
+export interface TokenRow {
+  name: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface Report {
+  /** The model the server uses to write pages. */
+  model: string;
+  /** False for the stand-in model, which calls no AI and spends nothing. */
+  counts_tokens: boolean;
+  tokens: { periods: TokenRow[]; by_purpose: TokenRow[]; by_model: TokenRow[]; by_day: TokenRow[] };
+  knowledge: {
+    pages: number;
+    verified: number;
+    unverified: number;
+    waiting: number;
+    live: number;
+    rejected: number;
+    open_findings: number;
+  };
+}
+
 /** The server refused: signed out, not allowed, or the request was wrong. */
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -212,5 +243,6 @@ export const api = {
   runLint: () => request<LintReport>("POST", "/api/lint/run"),
   dismissFinding: (id: number, reason: string) =>
     request<LintReport>("POST", `/api/lint/${id}/dismiss`, { reason }),
+  report: () => request<Report>("GET", "/api/report"),
   runs: () => request<{ runs: SkillRun[]; lint_built: boolean }>("GET", "/api/runs"),
 };

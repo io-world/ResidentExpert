@@ -12,7 +12,7 @@ export function SignInPage() {
       {failed && (
         <Notice tone="bad">
           Sign-in did not complete. Try again, and if it keeps happening, ask your admin to check the
-          wiki server's log.
+          server's log.
         </Notice>
       )}
       <p>

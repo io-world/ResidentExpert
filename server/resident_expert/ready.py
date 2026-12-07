@@ -36,13 +36,15 @@ def _keys_available(url: str) -> bool:
 
 
 def banner(settings: Settings) -> str:
-    keycloak = settings.issuer_url.split("/realms/")[0]
+    # The admin console is used straight from this machine, never through the
+    # HTTPS front, so it is not offered to other machines.
+    admin = "http://localhost:8080/admin  (this machine only)"
     lines = [
-        "ResidentExpert is ready.",
+        f"ResidentExpert is ready. This is {settings.team_name}'s expert.",
         "",
         f"  Web app         {settings.public_url}",
-        f"  AI clients      {settings.resource_url}",
-        f"  Keycloak admin  {keycloak}/admin",
+        f"  AI clients      {settings.resource_url}  (connect as {settings.connection_name})",
+        f"  Keycloak admin  {admin}",
         "",
         "  Stop with Ctrl+C.",
     ]

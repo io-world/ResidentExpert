@@ -34,7 +34,7 @@ design doc is the source of truth for the design.
 | **The server enforces permissions on every call.** | Nothing relies on an AI client to hide or restrict anything. |
 | **One model API key for the whole company.** | The server pays for ingest, rating, and lint. No per-BU accounts. Individual AI seats are optional. |
 | **The model endpoint is configurable.** | Ingest sends source content to a model provider, so a customer must be able to choose a provider under their own terms. |
-| **Two containers for the alpha: the wiki server and Keycloak.** | Keycloak uses its built-in database, which is for development only. Production adds a third container with a real database for Keycloak. |
+| **Three containers for the alpha: the wiki server, Keycloak, and Caddy for HTTPS** (two until 2026-12-06, when HTTPS was added). A fourth runs for a moment at each start to write Keycloak's setup. | Keycloak uses its built-in database, which is for development only. Production adds a third container with a real database for Keycloak. |
 | **Docker Compose for the alpha; Kubernetes later. Same images on-prem or in a customer's cloud.** | |
 | **Private mode is the default.** Reachable from this machine or an internal network only. | The compiled wiki is a concentrated copy of a BU's knowledge, so it is a high-value target. Restricted mode (adds an AI vendor's IP ranges) and Public mode are later, opt-in choices. |
 
@@ -69,6 +69,11 @@ search now; a full database or graph layer for the alpha.
 | **Keycloak for logins, roles, and two-factor.** | Standard OIDC, so a customer can swap in Okta or Entra later. |
 | **People get roles through Keycloak groups, not one by one.** Five groups: Readers (the default for new users), Contributors, Approvers, Senior approvers, Admins. | Keycloak's recommended practice. Adding a person is "join a group", and it maps onto the groups a company directory already has. The server still reads only roles from the token. |
 | **Each BU has its own ResidentExpert: its own Keycloak realm, signing keys, users, groups, server and pages.** No shared realm with per-BU subgroups. | A token for one BU is useless at another: different signing key, different audience. For the alpha, realms can share one Keycloak server; a Keycloak per BU is a customer choice. |
+| **The server tells AI clients to ask for one sign-in scope, `openid`.** It is published in the server's sign-in details and also set in the example connection file. | A precaution added on 2026-12-06. When a server names no scope, an AI client may ask for every scope Keycloak advertises, and Keycloak refuses some of them for this client. This was first recorded as the cause of the failed sign-in from Claude Code. That was wrong: the real cause was the stay-signed-in role in the next row. The setting is kept because it is harmless and narrows what a client asks for. |
+| **An AI client may stay signed in, within limits: a day without use, a week at most.** Every group carries Keycloak's `offline_access` role, and the realm caps those sessions. | Found on 2026-12-06 at the first real sign-in from Claude Code. It asks Keycloak for a stay-signed-in token whenever Keycloak offers one, and Keycloak refused with "Offline tokens not allowed for the user or client," because users brought in by the setup file don't get that role by default. Refusing outright would mean no AI client can connect; unlimited would leave long-lived tokens on laptops. An admin can end any session in Keycloak. |
+| **The expert runs on HTTPS even on one machine.** A third container (Caddy) serves it at `https://localhost` with a certificate authority it makes itself, kept in `caddy/data`. Each machine trusts it once. | Found on 2026-12-06: the Claude desktop app builds the sign-in address and then will not open it when it is plain `http`. With HTTPS the app connects. The owner decided people connect through the app, not Terminal, so the default setup has to work with it. The cost is one trust step per machine. Uses no experimental Keycloak features. |
+| **One way to run it. No separate private mode.** Every installation names its address (`RE_HOST_NAME`) and sets its own passwords in `.env`, and nothing starts without them. Trying it on one laptop is the same setup with the address `localhost`. Caddy answers on ports 443 and 8443 to whoever can reach the machine by that name. Keycloak's admin console and its API stay on the machine itself. | Decided by the owner on 2026-12-06 and built the same night. ResidentExpert is for organizations, who run it on a server people reach over a network, so that is the only shape it has. A separate private mode and network mode existed for a few hours that evening and were mixed up on the first try, which left sign-in broken. This is not the "Private mode" of section 2, which is about staying off the public internet; that still holds. |
+| **There are no passwords in the repository.** `keycloak/realm.json` is a template. At each start a small step fills in the address and one password for the five test people from `.env`. | The repository is public. A password in it is known to everyone, so it could never be allowed on a network. With none in it, there is nothing to forget to change. The five test people stay for now as demo people; whether they move into the sample pack is open. |
 | **No experimental Keycloak features.** | Keycloak's support for client ID metadata documents and resource indicators is still experimental in 26.8. Security has to be tight even for an alpha. |
 | **Each AI client is registered in Keycloak by an admin, once.** Self-registration by apps is off. | Only approved apps can start a login. Uses stable features only. |
 | **An audience mapper ties every token to this wiki.** The server refuses tokens not issued for it. | The stable replacement for resource indicators. |
@@ -190,13 +195,39 @@ section 15 of the design doc.
 |---|---|
 | Propose | Submit |
 | Processing | Merge queue |
-| Approval list | Pending queue, review queue |
+| Review (the page) | Approval list, unverified list, to check, pending queue, review queue |
+| Waiting, live (a proposal's status) | Held, pending, approved, published (as a status) |
+| Verified, unverified (a live page's status) | Approved, draft |
+| Publish (only the approver's action) | Approve |
+| Skip the wait | Direct publish |
 | Changes view | Diff |
 | Up-to-date check | Freshness check |
 | Review before publishing | Hold on / hold off |
 | Review level | Slider, gate setting |
-| Held, holding tank | (kept: the user's own term) |
+| Held, holding tank | (kept in the design doc only; users see "waiting") |
 | Share (BU to main wiki, later) | Promote |
+
+**One word per idea, and one list for approvers (2026-12-06).** After running the loop live,
+the owner found the words confusing: approval list, unverified, published, held, and review
+were all in use, and "Approval list" and "Unverified" sat side by side in an approver's menu
+like two different jobs. Two ideas sit underneath, and each now has one set of words:
+
+- **Is it live?** A proposal is *waiting*, *live*, *rejected*, or *withdrawn*. "Published" is
+  no longer a status, because it meant both "a person approved it" and "it went live on its
+  own".
+- **Has a second person checked it?** A live page is *verified* or *unverified*. Verified
+  always means a second person has read it; no setting makes a change verified on its own.
+
+Every change gets a second person once, before it goes live (publish or reject) or after
+(verify). The review level decides which, so an approver's two lists were one job at two
+moments. They are now one page, **Review**, in two sections: *Waiting to go live* and *Live,
+unverified*. **Publish** is only the approver's action on a waiting change. **Direct publish**
+is called **skip the wait** where people see it, so it no longer shares a word with that
+action. The store keeps its own values (`held`, `published`), the tools keep their names
+(`approval_list`, `unverified_list`), and the old web addresses open Review; only the words
+people and AI clients see changed. The page was first called "To check" and renamed **Review** the
+same day, at the owner's request, so it matches the settings that drive it (review before
+publishing, review level) and the Review skill.
 
 ## 12. Build choices
 
@@ -208,7 +239,14 @@ These were made while building, not in the design discussion.
 | **A stub model is the default.** It files each source as one page and rates everything Low. | The governed loop can be tried with no API key. Set `RE_MODEL_PROVIDER=anthropic` and add a key for real ingest. |
 | **The web app is React**, with Vite, TypeScript, and Tailwind CSS, the same stack as the owner's DockMaster project. | The owner's standing choice: any front end is built with React. A first version rendered pages on the server; it was replaced the same day. |
 | **The web app has no Propose page, and the web API has no propose route.** Proposing is done from a person's AI client. Contributors still see "My proposals" in the web app. | The web app was designed for approvals, browsing, settings, and governance views. A Propose page was added during the build for testing and then removed at the owner's request. The web app has an **About** page that explains what ResidentExpert is and credits Karpathy's LLM Wiki gist, an **About ABOM** page that explains the framework, and a **Setup** page, open to every role, that shows how to connect a client and use each skill; `docs/SETUP.md` is the fuller version for whoever runs the server. |
+| **A report page shows how many tokens the server's own model has used.** Counts come from the provider's reply to each call and are grouped by period, by job (finding related pages, writing page changes, rating, health check), and by day. Tokens only, no cost in money. What people spend in their own AI clients is not counted. | The owner asked for it once the real model was about to be switched on. Prices change and differ by model, so the page reports tokens and leaves the arithmetic to whoever holds the bill. Client-side use is on each person's own plan and the server never sees it. |
 | **A run log records every time the server runs a skill by itself.** Each ingest run is written with its time, what set it off (a proposal, or the up-to-date check), who, the model, the result, and how long it took. Failed runs are logged too. Lint runs will go in the same log, by mode, once lint is built. Approvers and admins can read it in the web app. | The audit trail records what people did. This records what the server did, so "when did this last run?" has an answer. |
+| **The six skills are propose, ask, health check, review, publish, and reject.** "Query" is shown as "ask." Ingest is the step behind propose, not a skill users call. | The owner's call on 2026-12-06. It replaces the earlier list (ingest, query, lint, propose, review, publish/reject). |
+| **The product never shows users or AI clients the words wiki, brain, ingest, query, or lint.** The menu says "Pages." The engineering words stay in code and the glossary. | People keep personal wikis built on Karpathy's pattern that use exactly those words. The owner's own collided with this one in a single AI client. Different words mean a client holding both always knows which is meant. |
+| **Each expert is addressed by its team's name:** "ask Support," "propose this to Support." A setting, `RE_TEAM_NAME`, names the team; the AI client connection is that name plus `-expert`. The test setup is Support. | It reads the way people talk about colleagues, and it scales to an expert per BU with no extra naming. The team name is a setting, so no BU is written into the code. |
+| **The About page maps Karpathy's commands to ours:** ingest to propose, query to ask, lint to health check, plus what is new (review, publish, reject). | So someone who knows his pattern, or keeps a personal wiki on it, can see what works where. |
+| **Personal brains sit beside ResidentExpert and are never part of it.** Propose is the only way in; the server's instructions to an AI client say it is separate from the user's personal notes. | Section 16 of the design doc. |
+| **Users see lint as the "health check," with a "quick health check" and a "full health check."** "Lint" stays the engineering word in code, file names, setting keys, and the glossary. The AI tools are named `health_check_findings` and `run_health_check`. | The owner disliked "lint" most of the team-facing verbs. "Health" was already in the design ("health dashboard"), it fits an expert getting a check-up, and it doesn't claim the check proves anything true. Words turned down: audit, review, verify, scan, and spot check are taken; fact-check overclaims; cross-check, tidy, upkeep, and tune-up fit less well. |
 | **How often deep lint runs is an admin setting:** off, daily, weekly (the default), or monthly. Quick lint is a separate on/off setting, on by default. | The owner's call: the schedule is just a setting. The server checks every ten minutes whether a run is due, so a change needs no restart. |
 | **Lint was built in two halves.** The code checks are built and tested. The AI checks run only when a real model is switched on and are marked untested. | The code checks need no model and no test material. The AI checks can't be judged until they run on realistic sources. |
 | **Lint repairs only one thing by itself:** a link whose page moved, and only when exactly one page has that file name. | It changes where a link points, never what the wiki says, and it can't guess wrong. |
@@ -218,5 +256,5 @@ These were made while building, not in the design discussion.
 | **Fonts are bundled with the app**, not loaded from the internet. | The server is meant to run on a private network. |
 | **Markdown is rendered in the browser with raw HTML switched off.** | Page content comes from sources and from the AI, so it must stay inert. |
 | **Browser sign-in keeps the token on the server** and gives the browser only a random session cookie. Requests that change something must also carry a per-session token. | The login token never reaches page scripts. |
-| **Ports:** wiki 8000, Keycloak 8080, AI client callback 9876. | |
+| **Ports:** the expert on 443 and Keycloak sign-in on 8443, both HTTPS through Caddy; Keycloak's admin console on 8080; AI client callback 9876. Port 8000 is the server itself, kept for front-end development. | |
 | **Core logic is in `service.py` and has no dependency on MCP or the web.** | It can be tested directly, and both front ends call the same role checks. |

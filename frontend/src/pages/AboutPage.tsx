@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "../router";
-import { ServerSkills } from "../components/Skills";
+import { KarpathyMap, ServerSkills, SKILLS } from "../components/Skills";
+import { useMe } from "../auth";
 import { PageTitle, StatusWord } from "../components/ui";
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -13,21 +14,22 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const ROLES: [string, string][] = [
-  ["Reader", "Ask questions and browse the wiki."],
+  ["Reader", "Ask questions and browse the pages."],
   ["Contributor", "Everything a reader can do, plus propose sources and corrections."],
   ["Approver", "Everything a contributor can do, plus review, publish, reject, and verify."],
   ["Senior approver", "An approver whose own routine changes go live without waiting. Critical pages still need a second person."],
-  ["Admin", "Sets how the wiki is run: whether changes are reviewed before publishing, how strictly, and which page types are critical."],
+  ["Admin", "Sets how the expert is run: whether changes are reviewed before publishing, how strictly, and which page types are critical."],
 ];
 
 export function AboutPage() {
+  const { team } = useMe();
   return (
     <>
       <PageTitle>About ResidentExpert</PageTitle>
       <p className="mb-8 max-w-[72ch] text-lg">
         Every team has one person who knows how everything works. ResidentExpert is that person as a
-        shared system: a wiki of what your business unit knows, kept up to date by AI and checked by
-        the people on the team.
+        shared system: what your team knows, written up and kept current by AI, and checked by the
+        people on the team. This one is {team}'s expert.
       </p>
 
       <Part title="What it does">
@@ -38,7 +40,7 @@ export function AboutPage() {
           </li>
           <li>
             <strong>Writes and maintains the pages for you.</strong> The AI turns each source into page
-            updates and keeps a link back to where every fact came from. Nobody has to write wiki pages
+            updates and keeps a link back to where every fact came from. Nobody has to write pages
             by hand.
           </li>
           <li>
@@ -53,47 +55,42 @@ export function AboutPage() {
       </Part>
 
       <Part title="How knowledge gets in">
-        <ol className="list-decimal space-y-2 pl-6">
-          <li><strong>Propose.</strong> A contributor hands over a source from their AI client.</li>
-          <li>
-            <strong>Draft.</strong> The server's AI works out which pages to add or change. This step
-            is the ingest skill.
-          </li>
-          <li>
-            <strong>Check.</strong> Fixed rules run first, for example "a procedure page changed" or "an
-            existing figure changed". Then the change is rated Low, Medium, or High.
-          </li>
-          <li>
-            <strong>Hold or publish.</strong> Higher-impact changes wait in the approval list for a
-            second person. The rest go live right away, marked unverified.
-          </li>
-          <li><strong>Verify.</strong> An approver reads what went live and marks it verified.</li>
-        </ol>
-        <p className="mt-3">
-          Nobody can approve their own proposal. That is the two-person rule, and it applies to everyone.
+        <p className="mb-3">
+          Someone proposes a source from their AI client. The server's AI drafts the page changes and
+          checks them. Changes that matter more wait for a second person, who publishes or rejects
+          them. The rest go live straight away, unverified, until an approver verifies them. Either
+          way, every change gets a second person once.
+        </p>
+        <p>
+          <Link to="/how-it-works" className="text-brand underline">How it works</Link> follows that
+          path step by step, with a picture and an example.
         </p>
       </Part>
 
       <Part title="The six skills">
         <p className="mb-3">
-          Everything ResidentExpert does is one of six skills. They are the same in every business
-          unit and can't be edited.
+          Everything ResidentExpert does is one of six skills. They are the same for every team and
+          can't be edited.
         </p>
-        <h3 className="mb-2 font-bold">Skills you use</h3>
-        <ul className="mb-5 list-disc space-y-2 pl-6">
-          <li><strong>Query.</strong> Ask a question and get an answer with the pages it came from.</li>
-          <li><strong>Propose.</strong> Hand over a source or a correction.</li>
-          <li><strong>Review.</strong> See a waiting change beside its source, with why it was held.</li>
-          <li>
-            <strong>Publish or reject.</strong> Decide on a waiting change, or verify one that went
-            live unverified.
-          </li>
+        <ul className="mb-6 divide-y divide-rule border-y border-rule">
+          {SKILLS.map((skill) => (
+            <li key={skill.name} className="grid gap-x-4 py-3 sm:grid-cols-[9rem_1fr]">
+              <span className="font-bold">{skill.name}</span>
+              <span>
+                {skill.what} <span className="text-muted">{skill.who}.</span>
+              </span>
+            </li>
+          ))}
         </ul>
-        <h3 className="mb-2 font-bold">Skills the server runs for you</h3>
+        <p className="mb-5">
+          You address them to the team by name: “ask {team},” “propose this to {team}.” That keeps
+          this expert apart from any notes of your own.
+        </p>
+        <h3 className="mb-2 font-bold">More on the health check, and what happens behind Propose</h3>
         <ServerSkills
           runLog={
             <p>
-              Every time the server runs one of these, the time and the result are written to the run
+              Every time the server runs a health check or ingest, the time and the result are written to the run
               log, which approvers and admins can read.
             </p>
           }
@@ -134,8 +131,8 @@ export function AboutPage() {
             <Link to="/setup" className="text-brand underline">Setup</Link> shows how to connect it.
           </li>
           <li>
-            <strong>This web app</strong> is where you read the wiki, track your proposals, work the
-            approval list, and change settings.
+            <strong>This web app</strong> is where you read the pages, track your proposals, publish or reject
+            waiting changes, and change settings.
           </li>
         </ul>
       </Part>
@@ -159,12 +156,22 @@ export function AboutPage() {
           <Link to="/abom" className="text-brand underline">Read about ABOM</Link>
         </p>
         <p className="mb-3">
-          <strong>The wiki pattern.</strong> The way the wiki works comes from Andrej Karpathy's "LLM
-          Wiki". His idea is that an AI should build and maintain a lasting set of linked pages from
-          your sources, so knowledge is worked out once and kept current, in place of searching the raw
-          documents again for every question. His pattern keeps the original sources untouched, has the
-          AI write the pages, and uses three actions: ingest a source, query the wiki, and lint it for
-          problems. ResidentExpert keeps all of that.
+          <strong>The pattern underneath.</strong> The way the pages work comes from Andrej Karpathy's
+          "LLM Wiki". His idea is that an AI should build and maintain a lasting set of linked pages
+          from your sources, so knowledge is worked out once and kept current, in place of searching
+          the raw documents again for every question. His pattern keeps the original sources untouched,
+          has the AI write the pages, and uses three commands: ingest, query, and lint.
+        </p>
+        <p className="mb-3">
+          <strong>How his commands map to ours.</strong> If you know his pattern, or keep a personal
+          wiki built on it, this is what each part is called here and what is different.
+        </p>
+        <div className="mb-4">
+          <KarpathyMap />
+        </div>
+        <p className="mb-3">
+          The names differ on purpose. Many people keep a personal wiki that uses ingest, query, and
+          lint. Different words here mean an AI client holding both always knows which one you mean.
         </p>
         <p className="mb-3">
           <strong>What ResidentExpert adds.</strong> Karpathy's pattern is written for one person and

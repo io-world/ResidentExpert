@@ -5,10 +5,10 @@ import { Link } from "../router";
 import { Button, Empty, Loading, Notice, PageTitle, Tag, when } from "../components/ui";
 
 const SCHEDULE: Record<string, string> = {
-  off: "Deep lint has no schedule. It runs only when someone runs it here.",
-  daily: "Deep lint runs by itself once a day.",
-  weekly: "Deep lint runs by itself once a week.",
-  monthly: "Deep lint runs by itself once a month.",
+  off: "The full health check has no schedule. It runs only when someone runs it here.",
+  daily: "The full health check runs by itself once a day.",
+  weekly: "The full health check runs by itself once a week.",
+  monthly: "The full health check runs by itself once a month.",
 };
 
 function LastRun({ label, run }: { label: string; run: SkillRun | null }) {
@@ -29,7 +29,7 @@ function LastRun({ label, run }: { label: string; run: SkillRun | null }) {
 
 function PagePath({ finding }: { finding: LintFinding }) {
   return finding.page_exists ? (
-    <Link to={`/wiki/page?path=${encodeURIComponent(finding.path)}`} className="text-brand underline">
+    <Link to={`/pages/read?path=${encodeURIComponent(finding.path)}`} className="text-brand underline">
       {finding.path}
     </Link>
   ) : (
@@ -70,24 +70,24 @@ export function LintPage() {
   return (
     <>
       <PageTitle aside={<Button disabled={busy} onClick={() => act(api.runLint())}>
-        {busy ? "Running…" : "Run deep lint now"}
+        {busy ? "Running…" : "Run a full health check now"}
       </Button>}>
-        Lint
+        Health check
       </PageTitle>
       <p className="mb-6 max-w-[72ch] text-muted">
-        Lint checks the health of the wiki. Review what it flags here in place of re-reading every
+        The health check looks for problems across the pages. Review what it flags here in place of re-reading every
         page. A page with no findings is still unverified until a person verifies it.
       </p>
       {problem && <Notice tone="bad">{problem}</Notice>}
 
       <ul className="mb-3 divide-y divide-rule border-y border-rule">
-        <LastRun label="Quick lint" run={report.last_quick} />
-        <LastRun label="Deep lint" run={report.last_deep} />
+        <LastRun label="Quick health check" run={report.last_quick} />
+        <LastRun label="Full health check" run={report.last_deep} />
       </ul>
       <p className="mb-2 max-w-[72ch] text-muted">
         {report.quick_lint
-          ? "Quick lint runs after every publish."
-          : "Quick lint is switched off in Settings."}{" "}
+          ? "The quick health check runs after every publish."
+          : "The quick health check is switched off in Settings."}{" "}
         {SCHEDULE[report.deep_lint_schedule]}
       </p>
       <p className="mb-10 max-w-[72ch] text-muted">
@@ -152,7 +152,7 @@ export function LintPage() {
           <li key={page.path} className="grid gap-x-4 py-3 sm:grid-cols-[2rem_1fr]">
             <span className="text-muted">{index + 1}.</span>
             <span>
-              <Link to={`/wiki/page?path=${encodeURIComponent(page.path)}`} className="font-bold text-brand-deep underline">
+              <Link to={`/pages/read?path=${encodeURIComponent(page.path)}`} className="font-bold text-brand-deep underline">
                 {page.title}
               </Link>
               <span className="block text-muted">

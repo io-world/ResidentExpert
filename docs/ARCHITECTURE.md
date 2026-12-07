@@ -4,7 +4,22 @@ How the code is put together today. The intended design, including parts not bui
 [ResidentExpert-Alpha-Design.md](ResidentExpert-Alpha-Design.md). What exists and what doesn't
 is in [STATUS.md](STATUS.md).
 
-## The two containers
+## The containers
+
+There is one way to run it. The address comes from `RE_HOST_NAME` in `.env`; `localhost` is
+used below as the example.
+
+A third container, Caddy, sits in front of the two below and serves them over HTTPS: the
+expert at `https://localhost` and Keycloak's sign-in pages at `https://localhost:8443`. It
+answers whoever can reach the machine by that name. It makes its own certificate authority,
+kept in `caddy/data`. The Claude desktop app will not start a sign-in over plain `http`, which
+is why it is there. The server and Keycloak still talk to each other directly inside Docker.
+Keycloak's admin console is not served through Caddy; it stays at
+`http://localhost:8080/admin` on the machine running Docker.
+
+A fourth container, `realm-setup`, runs for a moment at each start. `keycloak/realm.json` is a
+template with no passwords; `realm_setup.py` fills in the address and the test password from
+`.env` and writes the file Keycloak imports.
 
 ```
   browser ──────────────┐                 ┌──────────── AI client (Claude Code)
@@ -34,7 +49,7 @@ Everything is in `server/resident_expert/`.
 | `auth.py` | `Caller` (who is calling and their roles), role checks, and `KeycloakVerifier` (token checks). |
 | `pages.py` | `Page`: the header block and body. Where a page of a given type is filed. |
 | `wiki_repo.py` | `WikiRepo`: reads and writes pages in the git repository, builds indexes and the log, commits. |
-| `state.py` | `State`: SQLite store for proposals, page status, settings, the audit trail, the run log, and lint findings. |
+| `state.py` | `State`: SQLite store for proposals, page status, settings, the audit trail, the run log, lint findings, and token use. |
 | `lint.py` | Lint's code checks, the repair of links whose page moved, and the ranking of unverified pages. No model calls. |
 | `rules.py` | Hard rules, the instruction scan, and which ratings each review level holds. |
 | `model.py` | The server's model: `StubModel` (no key needed) and `AnthropicModel`. Prompts live here. |
@@ -53,7 +68,7 @@ The web app is in `frontend/`: React, Vite, TypeScript, Tailwind CSS.
 | `src/router.tsx` | A small router built on the browser's history. No routing library. |
 | `src/App.tsx` | Maps each address to a page. |
 | `src/components/` | The layout (menu, sign out) and small shared pieces. |
-| `src/pages/` | The pages, grouped: home, wiki, about, about ABOM, setup, lint, run log, my proposals, approvals, admin, sign-in. There is no Propose page: proposing is done from an AI client. |
+| `src/pages/` | The pages, grouped: home, pages, about, about ABOM, setup, health check, run log, report, my proposals, approvals, admin, sign-in. There is no Propose page: proposing is done from an AI client. |
 | `src/index.css` | Colours, fonts, the margin rule for page status, and wiki page typography. |
 
 The Docker build compiles the web app in a Node stage and copies the result into the Python
@@ -146,7 +161,7 @@ Both paths end at the same place: `caller_from_claims` reads the roles from the 
 | `resident-expert-web` | Browser sign-in for the web pages. |
 | `claude-code` | The pre-registered AI client. |
 
-Both login clients have an audience mapper that adds `http://localhost:8000/mcp` to tokens.
+Both login clients have an audience mapper that adds the expert's address (`https://<RE_HOST_NAME>/mcp`) to tokens.
 Roles: `reader`, `contributor`, `approver`, `admin`, `direct_publish`.
 
 People get roles through groups, never directly:
@@ -187,9 +202,9 @@ Every change is written to the audit trail.
 | Variable | Default | Purpose |
 |---|---|---|
 | `RE_DATA_DIR` | `/data` | Where the git repository and SQLite file live |
-| `RE_PUBLIC_URL` | `http://localhost:8000` | The address a person types into a browser |
-| `RE_RESOURCE_URL` | `http://localhost:8000/mcp` | The address tokens must be issued for |
-| `RE_ISSUER_URL` | `http://localhost:8080/realms/residentexpert` | Keycloak, as a browser sees it |
+| `RE_PUBLIC_URL` | `https://<RE_HOST_NAME>` in Docker | The address a person types into a browser |
+| `RE_RESOURCE_URL` | `https://<RE_HOST_NAME>/mcp` in Docker | The address tokens must be issued for |
+| `RE_ISSUER_URL` | `https://<RE_HOST_NAME>:8443/realms/residentexpert` in Docker | Keycloak, as a browser sees it |
 | `RE_JWKS_URL` | `http://keycloak:8080/realms/residentexpert/protocol/openid-connect/certs` | Keycloak's keys, as the server reaches them |
 | `RE_ROLES_CLIENT` | `resident-expert-wiki` | The Keycloak client that carries the roles |
 | `RE_WEB_CLIENT` | `resident-expert-web` | The Keycloak client for browser sign-in |
